@@ -403,9 +403,9 @@ function suiteLettres(n) {
 /* La règle sans ses nombres : deux « On ajoute » dans la même partie se ressemblent trop. */
 const famille = t => t.replace(/\d+/g, '#').replace(/ auxquels.*| : 1.*/, '');
 async function jeuSuite(p, n) {
-  const scores = [], rates = [], debut = Date.now(); let ratee = false; p.manches(6);
+  const scores = [], rates = [], debut = Date.now(); let ratee = false; p.manches(6); const ry = rythme('suite');
   for (let m = 0; m < 6 && (m < 3 || Date.now() - debut < BUDGET); m++) {
-    p.consigne('Qu’est-ce qui vient ensuite ?'); const k = nuance('suite');
+    p.consigne('Qu’est-ce qui vient ensuite ?'); const k = ry.niveau();
     let bon, r, regle, cle, serie, att;
     if (m % 3 === 1) {
       const x = p.inedit(() => suiteFormes(k), y => [y.bon.f + y.bon.c, y.motif, 'f' + y.bon.f]); ({ bon, regle } = x); cle = 'une'; p.solution = bon;
@@ -425,12 +425,12 @@ async function jeuSuite(p, n) {
     }
     const texte = INDICE_SUITE[cle](serie), ind = proposerIndice(p, texte);
     r = await att; ind.fermer();
-    const ok = r === bon, sc = !ok ? 0 : ind.vu ? AVEC_INDICE : 100; scores.push(sc); p.manche(sc); if (sc < 100) rates.push(techDeSuite(cle));
+    const ok = r === bon, sc = !ok ? 0 : ind.vu ? AVEC_INDICE : 100; scores.push(sc); p.manche(sc); ry.noter(sc); if (sc < 100) rates.push(techDeSuite(cle));
     /* La première suite et la première erreur : on formule la règle soi-même avant de la lire. */
     if (!m || (!ok && !ratee)) { ok ? son.bon() : son.faux(); if (!ok) ratee = true; await expliquer(p, ok ? 'Bien vu. Quelle est la règle, avec tes mots ?' : 'La bonne réponse est en vert. Quelle est la règle, avec tes mots ?', `${regle}${ok ? '' : ` ${texte}`}`); }
     else await p.verdict(ok, ok ? `Oui. ${regle}` : `${regle} ${texte}`, ok ? 1900 : 0);
   }
-  return { score: moyenne(scores), detail: `${scores.filter(Boolean).length} suites trouvées ${surTotal(scores, 6)}`, tech: plusFrequent(rates) };
+  return { score: moyenne(scores), detail: `${scores.filter(Boolean).length} suites trouvées ${surTotal(scores, 6)}`, durci: ry.durci(), tech: plusFrequent(rates) };
 }
 
 
@@ -467,17 +467,17 @@ const caseMat = o => h('span', { class: 'cm n' + o.k, style: `background:${o.b}`
 const BUDGET = 100000;
 const surTotal = (t, n) => `sur ${t.length}${t.length < n ? ', le temps est écoulé' : ''}`;
 async function jeuMatrice(p, n) {
-  const scores = [], debut = Date.now(); let ratee = false; p.manches(5);
+  const scores = [], debut = Date.now(); let ratee = false; p.manches(5); const ry = rythme('matrice');
   for (let m = 0; m < 5 && (m < 3 || Date.now() - debut < BUDGET); m++) {
-    const { g, bon, o, regle, indice } = p.inedit(() => matrice(nuance('matrice')), x => [x.bon.f + x.bon.c + x.bon.k + x.bon.b, x.regle, 'f' + x.bon.f]); p.solution = bon; p.consigne('Quelle case complète la grille ?');
+    const k = ry.niveau(), { g, bon, o, regle, indice } = p.inedit(() => matrice(k), x => [x.bon.f + x.bon.c + x.bon.k + x.bon.b, x.regle, 'f' + x.bon.f]); p.solution = bon; p.consigne('Quelle case complète la grille ?');
     vider(p.zone, h('div', { class: 'mat' }, g.map((x, i) => i === 8 ? h('span', { class: 'cm trou' }, '?') : caseMat(x))));
     const att = p.choix(o, bon, caseMat, 'cases'), ind = proposerIndice(p, indice), r = await att, ok = r === bon, sc = !ok ? 0 : ind.vu ? AVEC_INDICE : 100;
-    ind.fermer(); scores.push(sc); p.manche(sc);
+    ind.fermer(); scores.push(sc); p.manche(sc); ry.noter(sc);
     if (!ok) p.zone.querySelector('.mat').lastChild.replaceWith(caseMat(bon));
     if (!m || (!ok && !ratee)) { ok ? son.bon() : son.faux(); if (!ok) ratee = true; p.zone.querySelector('.choixs').remove(); await expliquer(p, ok ? 'Exact. Quelles règles as-tu suivies ?' : 'La bonne case est en place. Quelles règles suit-elle ?', regle); }
     else await p.verdict(ok, ok ? 'Exact !' : regle, ok ? 900 : 0);
   }
-  return { score: moyenne(scores), detail: `${scores.filter(Boolean).length} grilles complétées ${surTotal(scores, 5)}` };
+  return { score: moyenne(scores), detail: `${scores.filter(Boolean).length} grilles complétées ${surTotal(scores, 5)}`, durci: ry.durci() };
 }
 
 const permutations = t => t.length < 2 ? [t] : t.flatMap((x, i) => permutations([...t.slice(0, i), ...t.slice(i + 1)]).map(r => [x, ...r]));
@@ -514,9 +514,11 @@ function enigme(n) {
   return { cle: poids[1], reste: poids[0], total: complet.length, k, noms, betes, vrai, indices: melange(pris.map(i => i[1])), nbSolutions: complet.filter(o => pris.every(x => x[2](o))).length };
 }
 async function jeuVoisins(p, n) {
-  const scores = [], N = n < 4 ? 2 : 1, limite = n < 4 ? 90 : n < 7 ? 150 : n < 10 ? 285 - n * 15 : 310 - n * 10; let trouves = 0; p.manches(N);
+  const scores = [], N = n < 4 ? 2 : 1, ry = rythme('voisins', 1, 1); let trouves = 0; p.manches(N);
   for (let m = 0; m < N; m++) {
-    const { k, noms, betes, vrai, indices, cle, reste, total } = p.inedit(() => { let e; do e = enigme(n); while (e.indices.length < 2); return e; }, e => [...e.noms, e.indices.map(t => e.noms.reduce((a, x) => a.replaceAll(x, '#'), t)).sort().join()]); p.solution = vrai;
+    /* Deux énigmes au début : la seconde est un cran plus dure si la première est résolue du premier coup. */
+    const nv = m ? ry.niveau() : (ry.niveau(), n), limite = nv < 4 ? 90 : nv < 7 ? 150 : nv < 10 ? 285 - nv * 15 : 310 - nv * 10;
+    const { k, noms, betes, vrai, indices, cle, reste, total } = p.inedit(() => { let e; do e = enigme(nv); while (e.indices.length < 2); return e; }, e => [...e.noms, e.indices.map(t => e.noms.reduce((a, x) => a.replaceAll(x, '#'), t)).sort().join()]); p.solution = vrai;
     p.consigne(betes.length ? 'Place chaque habitant et son animal dans la bonne maison.' : 'Place chaque habitant dans la bonne maison.');
     const rangs = betes.length ? [noms, betes] : [noms], place = rangs.map(() => Array(k).fill(null)); let main = null, essai = 0;
     const rue = h('div', { class: 'rue', style: `--c:${k}` }), sac = h('div', { class: 'sac' }), msg = h('p', { class: 'info' }, `Choisis une étiquette, puis une maison. Tu as ${Math.floor(limite / 60)} min${limite % 60 ? ' ' + String(limite % 60).padStart(2, '0') : ''}.`);
@@ -551,11 +553,11 @@ async function jeuVoisins(p, n) {
     });
     const s = ind.vu ? Math.min(brut, AVEC_INDICE) : brut; ind.fermer();
     if (!resolu) { rangs.forEach((r, j) => r.forEach(x => { place[j][vrai[x]] = x; })); dessine(); }
-    scores.push(s); p.manche(s); msg.remove(); sac.remove(); bOK.parentElement.remove(); p.zone.querySelectorAll('button').forEach(b => { b.disabled = true; });
+    scores.push(s); p.manche(s); ry.noter(s); msg.remove(); sac.remove(); bOK.parentElement.remove(); p.zone.querySelectorAll('button').forEach(b => { b.disabled = true; });
     if (resolu && !m) { son.bon(); await expliquer(p, 'Tout le monde est chez soi ! Par quel indice as-tu commencé, et pourquoi ?', `l’indice le plus utile au départ était « ${cle} » Il ne laissait que ${nf.format(reste)} possibilités sur ${nf.format(total)}.`); }
     else await p.verdict(resolu, resolu ? 'Tout le monde est chez soi !' : `${tard ? 'Temps écoulé. ' : ''}Voici qui habite où.`, resolu ? 1500 : 0);
   }
-  return { score: moyenne(scores), detail: N > 1 ? `${trouves} énigme${trouves > 1 ? 's' : ''} résolue${trouves > 1 ? 's' : ''} sur ${N}` : trouves ? 'Énigme résolue' : 'Énigme à retenter' };
+  return { score: moyenne(scores), durci: ry.durci(), detail: N > 1 ? `${trouves} énigme${trouves > 1 ? 's' : ''} résolue${trouves > 1 ? 's' : ''} sur ${N}` : trouves ? 'Énigme résolue' : 'Énigme à retenter' };
 }
 
 /* ================= AJOUTS DU 27/12/2026 ================= */
@@ -665,7 +667,8 @@ async function jeuAtelier(p, n, t) {
     if (!ok) p.zone.append(h('ul', { class: 'faits' }, y.pas.map(e => h('li', {}, lignePas(e)))));
     await p.verdict(ok, ok ? `Oui, ${y.t} = ${y.r}.` : `${y.t} = ${y.r}. Relis les étapes.`, ok ? 700 : 0); return ok;
   };
-  for (let i = 0; i < 3; i++) { const y = neuf(t); if (i) y.pb = SITUATIONS[t][i - 1](y); p.consigne(i ? besoinDe(t).nom : 'À toi, de tête.'); const s = await repondre(y, t) ? 100 : 0; solo.push(s); p.manche(s); }
+  const cas = tirer(SITUATIONS[t], 2);
+  for (let i = 0; i < 3; i++) { const y = neuf(t); if (i) y.pb = cas[i - 1](y); p.consigne(i ? besoinDe(t).nom : 'À toi, de tête.'); const s = await repondre(y, t) ? 100 : 0; solo.push(s); p.manche(s); }
   const connues = TECH_JEU.atelier.map(([u]) => u).filter(u => u !== t && S.tech?.[u]?.n), ouvertes = TECH_JEU.atelier.filter(([u, m]) => u !== t && m <= n && !connues.includes(u)).map(([u]) => u);
   /* Trois autres techniques : les connues d'abord, puis celles ouvertes à ce niveau. Au tout début il n'y en a que deux : celle du jour revient alors une fois, jamais deux fois de suite. */
   const autres = [...melange(connues), ...melange(ouvertes)].slice(0, 3), suite = autres.length < 3 ? [autres[0], t, autres[1], t] : melange([t, ...autres]);
@@ -717,12 +720,13 @@ const CAS_CHANCES = [
     q: 'Le site annonce un retard. Quelle chance que le colis arrive en retard ?', tous: 'colis avec alerte', bons: 'en retard' },
 ];
 function chances(n) {
-  const N = n < 8 ? 100 : 1000, enPc = n >= 12;
+  /* Au tout début, les réponses proposées sont bien séparées. */
+  const N = n < 8 ? 100 : 1000, enPc = n >= 12, ecart = [.05, .15, .1][n] || .05;
   for (;;) {
     const r = pioche(n < 8 ? [10, 20, 30, 40] : [1, 2, 4, 5, 10]), s = pioche([50, 60, 70, 75, 80, 90]), f = pioche(n < 8 ? [10, 20, 30] : [5, 10, 20]);
     const A = N * r / 100, B = N - A, a = A * s / 100, b = B * f / 100; if (a % 1 || b % 1 || a < 2) continue;
     const dit = (x, y) => enPc ? `${Math.round(x / y * 100)} %` : `${x} sur ${y}`;
-    const o = [[a, a + b]], loin = ([x, y]) => o.every(([u, v]) => Math.abs(u / v - x / y) > .05);
+    const o = [[a, a + b]], loin = ([x, y]) => o.every(([u, v]) => Math.abs(u / v - x / y) > ecart);
     for (const c of [[a, A], [A, N], ...melange([[b, a + b], [a + b, N], [b, B], [N - b, N]])]) if (o.length < 4 && loin(c)) o.push(c);
     if (o.length < 4) continue;
     return { N, A, B, a, b, r, s, f, bon: dit(a, a + b), o: melange(o.map(x => dit(...x))) };
@@ -730,9 +734,10 @@ function chances(n) {
 }
 const grilleCas = x => h('div', { class: 'cas', 'aria-hidden': 'true' }, Array.from({ length: 100 }, (_, i) => h('i', { class: (i < x.A ? 'vrai' : '') + (i < x.a || (i >= x.A && i < x.A + x.b) ? ' signal' : '') })));
 async function jeuChances(p, n) {
-  const T = 4, scores = [], rates = [], debut = Date.now(), cas = tirer(CAS_CHANCES, T), direct = n < 4, tete = n >= 12; p.manches(T);
+  const T = 4, scores = [], rates = [], debut = Date.now(), cas = tirer(CAS_CHANCES, T), ry = rythme('chances', 2); p.manches(T);
   for (let m = 0; m < T && (m < 2 || Date.now() - debut < BUDGET); m++) {
-    const c = cas[m], x = p.inedit(() => chances(borne(nuance('chances'), direct ? 1 : tete ? 12 : n < 8 ? 4 : 8, direct ? 3 : tete ? 15 : n < 8 ? 7 : 11)), y => [y.bon, 'A' + y.A, 'a' + y.a, 'b' + y.b]), { N, A, B, a, b } = x; let justes = 3;
+    /* Trois paliers : nombres donnés, nombres à compter soi-même, puis tout de tête. */
+    const k = ry.niveau(), direct = k < 4, tete = k >= 12, c = cas[m], x = p.inedit(() => chances(k), y => [y.bon, 'A' + y.A, 'a' + y.a, 'b' + y.b]), { N, A, B, a, b } = x; let justes = 3;
     const faits = h('ul', { class: 'faits' }, (direct ? [c.cas1(N, A), c.vrais(a, A), c.faux(b, B)] : c.pc(x.r, x.s, x.f)).map(t => h('li', {}, t)));
     const legende = () => [grilleCas(x), h('p', { class: 'info' }, `Un point par cas. En rouge : ${c.bons}. Cerclés : ${c.tous}.`)];
     if (!direct && !tete) {
@@ -749,11 +754,11 @@ async function jeuChances(p, n) {
     const texte = tete ? `Imagine ${nf.format(N)} ${c.cas} : ${A} dans le premier groupe, dont ${a} avec le signal. Et ${b} parmi les ${B} autres.` : `Oublie les cas sans signal. Il reste ${a} + ${b} = ${a + b} ${c.tous}.`;
     const att = p.choix(x.o, x.bon), ind = proposerIndice(p, texte), r = await att, ok = r === x.bon; ind.fermer();
     const brut = ok ? 100 - (3 - justes) * 15 : direct || tete ? 0 : justes * 10, s = ind.vu ? Math.min(brut, AVEC_INDICE) : brut;
-    scores.push(s); p.manche(s); if (!ok) rates.push('parmi'); else if (justes < 3) rates.push('compter');
+    scores.push(s); p.manche(s); ry.noter(s); if (!ok) rates.push('parmi'); else if (justes < 3) rates.push('compter');
     if (!m) { ok ? son.bon() : son.faux(); await expliquer(p, ok ? 'Exact. Comment l’expliquerais-tu à un ami ?' : 'La bonne réponse est en vert. Pourquoi, à ton avis ?', `sur ${a + b} ${c.tous}, ${a} ${c.bons}. Soit ${Math.round(a / (a + b) * 100)} %.`); }
     else await p.verdict(ok, `${ok ? 'Exact. ' : ''}${a + b} ${c.tous}, dont ${a} ${c.bons} : ${Math.round(a / (a + b) * 100)} %.`, ok ? 2200 : 0);
   }
-  return { score: moyenne(scores), detail: `Situations bien jugées : ${scores.filter(s => s >= 50).length} ${surTotal(scores, T)}`, tech: plusFrequent(rates) };
+  return { score: moyenne(scores), detail: `Situations bien jugées : ${scores.filter(s => s >= 50).length} ${surTotal(scores, T)}`, durci: ry.durci(), tech: plusFrequent(rates) };
 }
 
 /* ================= CATALOGUE ================= */
@@ -822,12 +827,24 @@ const SCIENCE = {
 };
 
 /* ================= MESSAGE DU JOUR (rappel différé) ================= */
-const RUES = ['rue des Tilleuls', 'rue du Moulin', 'avenue des Peupliers', 'place du Marché', 'rue de la Fontaine', 'quai des Brumes'];
-const OBJETS = ['un parapluie', 'une lampe de poche', 'des gâteaux secs', 'un vieux dictionnaire', 'deux chaises pliantes', 'une pelote de laine'];
+const RUES = ['rue des Tilleuls', 'rue du Moulin', 'avenue des Peupliers', 'place du Marché', 'rue de la Fontaine', 'quai des Brumes', 'rue des Lavandières', 'place de la Liberté', 'rue du Port', 'avenue Victor Hugo', 'rue de l’Horloge', 'quai des Orfèvres'];
+const OBJETS = ['un parapluie', 'une lampe de poche', 'des gâteaux secs', 'un vieux dictionnaire', 'deux chaises pliantes', 'une pelote de laine', 'une corde à sauter', 'un appareil photo', 'une boîte de crayons', 'un jeu de cartes', 'un ballon', 'une couverture', 'des bottes', 'un réchaud'];
 const JOURS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
-const COURSES = ['du beurre', 'des citrons', 'du riz', 'des piles', 'du savon', 'des noix', 'du café', 'des œufs', 'du miel', 'des bougies', 'du sel', 'des radis', 'du papier', 'des poires', 'du thym', 'des allumettes', 'de la farine', 'des olives'];
-const OCCASIONS = ['le pique-nique', 'la soirée crêpes', 'le voisin', 'la fête du quartier', 'le week-end à la mer', 'le camping', 'l’atelier de Léa', 'le goûter', 'la randonnée', 'le dîner de samedi', 'la cabane', 'l’anniversaire de Tom'];
+const COURSES = ['du beurre', 'des citrons', 'du riz', 'des piles', 'du savon', 'des noix', 'du café', 'des œufs', 'du miel', 'des bougies', 'du sel', 'des radis', 'du papier', 'des poires', 'du thym', 'des allumettes', 'de la farine', 'des olives', 'du chocolat', 'des carottes', 'du poivre', 'des serviettes', 'du fromage', 'des lentilles', 'du shampoing', 'des bananes', 'du vinaigre', 'des enveloppes'];
+const OCCASIONS = ['le pique-nique', 'la soirée crêpes', 'le voisin', 'la fête du quartier', 'le week-end à la mer', 'le camping', 'l’atelier de Léa', 'le goûter', 'la randonnée', 'le dîner de samedi', 'la cabane', 'l’anniversaire de Tom', 'le barbecue', 'la kermesse', 'le ciné-club', 'le tournoi de cartes', 'le brunch du dimanche', 'la crémaillère', 'la chorale', 'le voyage scolaire'];
+/* Dans chaque liste, deux éléments ne partagent aucun mot utile : sinon memeReponse les confondrait. */
+const VILLES = ['Nantes', 'Lyon', 'Lille', 'Bordeaux', 'Dijon', 'Annecy', 'Brest', 'Grenoble', 'Toulouse', 'Rouen'];
+const TABLES = ['la terrasse', 'la véranda', 'le petit salon', 'la salle du haut', 'le coin cheminée', 'la banquette rouge'];
+const RESTOS = ['La Marmite', 'Le Vieux Four', 'Chez Colette', 'La Cigale', 'Les Trois Canards', 'Le Tire-Bouchon'];
+const GARER = ['derrière la gare', 'sous le pont', 'au stade', 'près de l’hôpital', 'au cimetière', 'devant la piscine'];
+const ANIMAUX = ['un chat', 'une tortue', 'un lapin', 'un perroquet', 'un hamster', 'une chèvre', 'un poisson rouge', 'un furet'];
+const GAMELLES = ['sous l’évier', 'dans le placard rouge', 'derrière le rideau', 'dans le garage', 'au congélateur', 'près du radiateur'];
+const RELAIS = ['à la boulangerie', 'au tabac', 'à la librairie', 'chez le fleuriste', 'à la pharmacie', 'au pressing', 'à la quincaillerie'];
+const VISITES = [['le phare', 'du phare'], ['le moulin', 'du moulin'], ['la grotte', 'de la grotte'], ['le château', 'du château'], ['la brasserie', 'de la brasserie'], ['le jardin botanique', 'du jardin botanique'], ['la mine', 'de la mine']];
+const POINTS = ['devant la fontaine', 'à l’arrêt de bus', 'sous le grand chêne', 'près du kiosque', 'au pied de la statue', 'au bord du lac'];
 const heure = () => `${rnd(8, 20)} h ${pioche(['05', '10', '15', '20', '25', '35', '40', '45', '50'])}`;
+/* Au restaurant, on dîne ou on déjeune. */
+const heureRepas = () => heure().replace(/^\d+/, pioche([12, 13, 19, 20, 21]));
 /* Le message suit lui aussi le niveau du joueur : 3 ou 4 informations au départ, 8 à la fin. */
 /* rep : ce qui permet de reconnaître ce message parmi d'autres, des semaines plus tard. Jamais deux fois le même en cours. */
 function creerMessage(j, n = 1) {
@@ -839,7 +856,8 @@ function unMessage(j, n) {
   const quatre = (bon, f) => { const o = new Set([bon]); while (o.size < 4) o.add(f()); return melange([...o]); };
   const q = (t, bon, f) => ({ t, bon, o: quatre(bon, f) });
   const code = () => String(rnd(1000, 9999)), voisin = c => { const a = [...c], i = rnd(0, 3); a[i] = String((+a[i] + rnd(1, 9)) % 10); if (a[0] === '0') a[0] = '1'; return a.join(''); };
-  const type = numeroJour(j) % 3, plus = n > 3, max = n > 8;
+  /* Sept modèles, un par jour, décalés d'un cran chaque semaine. */
+  const nj = numeroJour(j), type = (nj + Math.floor(nj / 7)) % 7, plus = n > 3, max = n > 8;
   if (type === 0) {
     const nom = pioche(PRENOMS.flat()), jr = pioche(JOURS), hr = heure(), num = rnd(2, 98), rue = pioche(RUES), ob = pioche(OBJETS), et = rnd(2, 9), c = code();
     return { n, titre: 'Un rendez-vous', rep: `le rendez-vous avec ${nom}`, lignes: [`${nom} t’attend ${jr} à ${hr}${plus ? ',' : '.'}`, plus && `au ${num}, ${rue}.`, max && `Monte au ${et}e étage, le code est ${c}.`, `N’oublie pas d’apporter ${ob}.`].filter(Boolean),
@@ -847,8 +865,32 @@ function unMessage(j, n) {
         plus && q('À quel numéro ?', num, () => borne(num + pioche([-20, -10, -2, 2, 10, 20, 9, -9]), 1, 120)), plus && q('Dans quelle rue ?', rue, () => pioche(RUES)),
         max && q('À quel étage ?', `${et}e`, () => `${rnd(2, 9)}e`), max && q('Quel est le code ?', c, () => voisin(c)), q('Que dois-tu apporter ?', ob, () => pioche(OBJETS))].filter(Boolean) };
   }
+  if (type === 3) {
+    const nom = pioche(PRENOMS.flat()), jr = pioche(JOURS), hr = heureRepas(), pl = pioche(TABLES), nb = rnd(3, 12), re = pioche(RESTOS), prix = rnd(18, 45), pk = pioche(GARER);
+    return { n, titre: 'Une table réservée', rep: `la table au nom de ${nom}`, lignes: [`La table est au nom de ${nom}, ${jr} à ${hr}.`, `Demande ${pl}.`, plus && `Vous serez ${nb}, au restaurant ${re}.`, max && `Le menu est à ${prix} €. Gare-toi ${pk}.`].filter(Boolean),
+      q: [{ ...q('À quel nom est la table ?', nom, () => pioche(PRENOMS.flat())), cle: true }, q('Quel jour ?', jr, () => pioche(JOURS)), q('À quelle heure ?', hr, heureRepas), q('Quelle place faut-il demander ?', pl, () => pioche(TABLES)),
+        plus && q('Combien serez-vous ?', nb, () => rnd(3, 12)), plus && q('Dans quel restaurant ?', re, () => pioche(RESTOS)), max && q('Quel est le prix du menu, en euros ?', prix, () => rnd(18, 45)), max && q('Où faut-il se garer ?', pk, () => pioche(GARER))].filter(Boolean) };
+  }
+  if (type === 4) {
+    const [nom, voisine] = tirer(PRENOMS.flat(), 2), an = pioche(ANIMAUX), li = pioche(GAMELLES), hr = heure(), jr = pioche(JOURS), c = code(), dose = rnd(2, 9);
+    return { n, titre: 'Un animal à garder', rep: `l’animal confié par ${nom}`, lignes: [`${nom} te confie ${an}.`, `Son repas est à ${hr}. Sa nourriture est ${li}.`, plus && `Le double des clés est chez ${voisine}. Retour prévu ${jr}.`, max && `Le code de l’immeuble est ${c}. Donne ${dose} cuillerées, pas plus.`].filter(Boolean),
+      q: [{ ...q('Qui te confie un animal ?', nom, () => pioche(PRENOMS.flat())), cle: true }, q('Quel animal gardes-tu ?', an, () => pioche(ANIMAUX)), q('À quelle heure est son repas ?', hr, heure), q('Où est sa nourriture ?', li, () => pioche(GAMELLES)),
+        plus && q('Chez qui est le double des clés ?', voisine, () => pioche(PRENOMS.flat())), plus && q('Quel jour est prévu le retour ?', jr, () => pioche(JOURS)), max && q('Quel est le code de l’immeuble ?', c, () => voisin(c)), max && q('Combien de cuillerées ?', dose, () => rnd(2, 9))].filter(Boolean) };
+  }
+  if (type === 5) {
+    const li = pioche(RELAIS), jr = pioche(JOURS), ob = pioche(OBJETS), num = rnd(101, 989), nom = pioche(PRENOMS.flat()), vi = pioche(VILLES), prix = rnd(3, 29), hr = heure();
+    return { n, titre: 'Un colis à récupérer', rep: `le colis gardé ${li}`, lignes: [`Ton colis t’attend ${li}, jusqu’à ${jr}.`, `Il contient ${ob}. Son numéro est le ${num}.`, plus && `Il vient de ${vi}. Demande ${nom} au comptoir.`, max && `Il reste ${prix} € à payer. Fermeture à ${hr}.`].filter(Boolean),
+      q: [{ ...q('Où t’attend le colis ?', li, () => pioche(RELAIS)), cle: true }, q('Jusqu’à quel jour ?', jr, () => pioche(JOURS)), q('Que contient-il ?', ob, () => pioche(OBJETS)), q('Quel est son numéro ?', num, () => borne(num + pioche([-100, -10, -9, -1, 1, 9, 10, 100]), 101, 999)),
+        plus && q('De quelle ville vient-il ?', vi, () => pioche(VILLES)), plus && q('Qui faut-il demander ?', nom, () => pioche(PRENOMS.flat())), max && q('Combien reste-t-il à payer, en euros ?', prix, () => rnd(3, 29)), max && q('À quelle heure ferme-t-on ?', hr, heure)].filter(Boolean) };
+  }
+  if (type === 6) {
+    const [vu, du] = pioche(VISITES), jr = pioche(JOURS), hr = heure(), pt = pioche(POINTS), nom = pioche(PRENOMS.flat()), prix = rnd(4, 19), ob = pioche(OBJETS), gr = rnd(2, 15);
+    return { n, titre: 'Une visite guidée', rep: `la visite ${du}`, lignes: [`On visite ${vu} ${jr} à ${hr}.`, `Le groupe se retrouve ${pt}.`, plus && `Le guide s’appelle ${nom}. L’entrée coûte ${prix} €.`, max && `Tu es dans le groupe ${gr}. Apporte ${ob}.`].filter(Boolean),
+      q: [{ ...q('Que va-t-on visiter ?', vu, () => pioche(VISITES)[0]), cle: true }, q('Quel jour ?', jr, () => pioche(JOURS)), q('À quelle heure ?', hr, heure), q('Où le groupe se retrouve-t-il ?', pt, () => pioche(POINTS)),
+        plus && q('Comment s’appelle le guide ?', nom, () => pioche(PRENOMS.flat())), plus && q('Combien coûte l’entrée, en euros ?', prix, () => rnd(4, 19)), max && q('Dans quel groupe es-tu ?', gr, () => rnd(2, 15)), max && q('Que dois-tu apporter ?', ob, () => pioche(OBJETS))].filter(Boolean) };
+  }
   if (type === 1) { const t = melange(COURSES), l = t.slice(0, 4 + Math.floor(n / 2)); const oc = pioche(OCCASIONS); return { n, titre: `Les courses pour ${oc}`, rep: `les courses pour ${oc}`, liste: l, choix: melange(t.slice(0, Math.max(10, l.length * 2))), q: [] }; }
-  const c = code(), lieux = ['sous le pot bleu', 'derrière l’horloge', 'dans la boîte à thé', 'au fond du tiroir gauche', 'sous le paillasson', 'dans le sac à dos'], li = pioche(lieux), nom = pioche(PRENOMS.flat()), train = heure(), quai = String(rnd(1, 9)), v = ['Nantes', 'Lyon', 'Lille', 'Bordeaux', 'Dijon', 'Annecy'], vi = pioche(v), voit = String(rnd(1, 18)), siege = String(rnd(11, 98));
+  const c = code(), lieux = ['sous le pot bleu', 'derrière l’horloge', 'dans la boîte à thé', 'au fond du tiroir gauche', 'sous le paillasson', 'dans le sac à dos'], li = pioche(lieux), nom = pioche(PRENOMS.flat()), train = heure(), quai = String(rnd(1, 9)), v = VILLES, vi = pioche(v), voit = String(rnd(1, 18)), siege = String(rnd(11, 98));
   return { n, titre: 'Un départ en voyage', rep: `le départ pour ${vi}`, lignes: [plus && `Le code du cadenas est ${c}.`, `La clé est ${li}.`, `Le train pour ${vi} part à ${train}${plus ? `, quai ${quai}` : ''}.`, max && `Ta place : voiture ${voit}, siège ${siege}.`, plus && `Une fois sur place, appelle ${nom}.`].filter(Boolean),
     q: [plus && q('Quel est le code du cadenas ?', c, () => voisin(c)), q('Où est la clé ?', li, () => pioche(lieux)), { ...q('Où va le train ?', vi, () => pioche(v)), cle: true }, q('À quelle heure part-il ?', train, heure),
       plus && q('Sur quel quai ?', quai, () => String(rnd(1, 9))), max && q('Dans quelle voiture ?', voit, () => String(rnd(1, 18))), max && q('Quel est ton siège ?', siege, () => String(rnd(11, 98))), plus && q('Qui faut-il appeler ?', nom, () => pioche(PRENOMS.flat()))].filter(Boolean) };

@@ -115,7 +115,7 @@ async function lancer(id, quitter, etapeTxt, voulue) {
   await p.continuer(b ? 'Apprendre la technique' : 'Jouer');
   vider(p.zone);
   const r = await J.jouer(p, niveau(id), t);
-  const delta = noter(id, r.score, r.m), pas = dernierPas; noterTech(id, t, r, vue); if (b) noterAtelier(t, r.score);
+  const delta = noter(id, r.score, r.m, r.durci), pas = dernierPas; noterTech(id, t, r, vue); if (b) noterAtelier(t, r.score);
   return { ...r, delta, pas, p, t };
 }
 const mention = s => s >= 90 ? 'Magistral' : s >= 70 ? 'Bien joué' : s >= 45 ? 'Pas mal' : 'Ça va venir';
@@ -202,7 +202,7 @@ function science() {
       principe('etoile', C.jaune, 'Se tester plutôt que relire', 'À la fin, tu réponds de mémoire. Dans une étude de 2006, les étudiants qui s’étaient testés retenaient nettement plus de choses une semaine après que ceux qui avaient relu. Tu écris tes réponses avant de voir des choix : retrouver seul aide plus que reconnaître.', ['roediger', 'rowland']),
       principe('rond', C.orange, 'Revoir ses erreurs', 'Un calcul raté au Sprint revient un peu plus tard, puis les jours suivants. S’entraîner sur des multiplications précises change la façon dont le cerveau les traite : on se souvient plus, on recalcule moins.', ['delazer']),
       principe('fleur', C.bleu, 'Expliquer avec ses mots', 'Après certaines énigmes, tu formules la règle avant de la lire. Une méta-analyse trouve un effet moyen de cette habitude sur l’apprentissage.', ['bisra']),
-      principe('triangle', C.rouge, 'Rester à la bonne difficulté', 'Le niveau se règle par petits pas pour que tu réussisses environ 85 % du temps. Pour la vitesse visuelle, les entraînements qui s’adaptent donnent de meilleurs résultats. Un modèle théorique de 2019 situe l’apprentissage le plus rapide vers 85 % de réussite.', ['edwards', 'wilson']),
+      principe('triangle', C.rouge, 'Rester à la bonne difficulté', 'Le niveau se règle après chaque partie pour que tu réussisses environ 85 % du temps. Il monte plus vite quand tu enchaînes les réussites, et les jeux de logique s’ajustent aussi d’une question à l’autre. Pour la vitesse visuelle, les entraînements qui s’adaptent donnent de meilleurs résultats. Un modèle théorique de 2019 situe l’apprentissage le plus rapide vers 85 % de réussite.', ['edwards', 'wilson']),
       principe('carre', C.vert, 'S’exercer sur des tâches étudiées', 'Les quinze jeux adaptent des exercices de laboratoire ou des tests cliniques. L’étude ACTIVE a suivi 2 832 personnes : dix ans après, l’entraînement au raisonnement et à la vitesse laissait encore une trace.', ['rebok']))),
     [3, 2, 1].map(n => h('section', {}, h('h2', {}, PREUVES[n]), h('div', { class: 'etudes' }, Object.keys(SCIENCE).filter(id => SCIENCE[id].n === n).map(ligne)))),
     h('section', { class: 'ecartes' }, h('h2', {}, 'Les limites, en clair'), h('ul', {},

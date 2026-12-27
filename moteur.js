@@ -62,11 +62,29 @@ const niveau = id => Math.floor(niveauFin(id) + 1e-9);
 /* À 4,6, six énigmes sur dix sont de niveau 5 et les autres de niveau 4 : pas de marche brutale. */
 const nuance = id => { const x = niveauFin(id), b = niveau(id); return Math.min(NIVEAU_MAX, b + (Math.random() < x - b ? 1 : 0)); };
 const pasNiveau = score => borne((score - CIBLE) / 10, -2, 1.2);
+/* Tant que tout réussit, on ne traîne pas dans les niveaux faciles : une 2e puis une 3e partie d'affilée à 90 points
+   ou plus comptent double, puis deux fois et demie. Une partie moins bonne remet le pas normal. */
+const PAS_MAX = 3, REUSSI = 90;
+function elan(id, score) {
+  if (score < REUSSI) return 1;
+  let n = 0; for (let i = S.hist.length - 1; i >= 0 && n < 2; i--) if (S.hist[i].id === id) { if (S.hist[i].s < REUSSI) break; n++; }
+  return [1, 2, 2.5][n];
+}
+/* Difficulté pendant la partie : dès `des` bonnes réponses d'affilée, chaque réussite durcit la question suivante ;
+   une erreur l'allège. durci() = l'écart moyen avec le niveau du joueur, pour juger la partie à sa vraie difficulté. */
+function rythme(id, saut = 1, des = 2) {
+  let serie = 0, plus = 0; const ecarts = [];
+  return {
+    niveau() { ecarts.push(borne(niveauFin(id) + plus, 1, NIVEAU_MAX) - niveauFin(id)); return borne(nuance(id) + plus, 1, NIVEAU_MAX); },
+    noter(s) { if (s >= CIBLE) { if (++serie >= des) plus += saut; } else { serie = 0; if (s < 50) plus -= saut; } plus = borne(plus, -2, 4); },
+    durci: () => ecarts.length ? ecarts.reduce((a, b) => a + b, 0) / ecarts.length : 0,
+  };
+}
 let dernierPas = 0;
-function noter(id, score, m) {
+function noter(id, score, m, durci = 0) {
   const fin = niveauFin(id), avant = niveau(id);
-  S.niveaux[id] = Math.round(borne(fin + pasNiveau(score), 1, NIVEAU_MAX) * 100) / 100; dernierPas = S.niveaux[id] - fin;
-  S.hist.push({ j: cleJour(), id, s: score, n: Math.round(fin * 10) / 10, ...(m == null ? {} : { m }) });
+  S.niveaux[id] = Math.round(borne(fin + borne(pasNiveau(score) * elan(id, score) + durci, -2, PAS_MAX), 1, NIVEAU_MAX) * 100) / 100; dernierPas = S.niveaux[id] - fin;
+  S.hist.push({ j: cleJour(), id, s: score, n: Math.round((fin + durci) * 10) / 10, ...(m == null ? {} : { m }) });
   if (S.hist.length > 12000) S.hist.splice(0, S.hist.length - 12000);
   sauver();
   return niveau(id) - avant;
