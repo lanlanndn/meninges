@@ -1,0 +1,228 @@
+'use strict';
+/* L'atelier du jour : un besoin concret, une technique pour y répondre, puis des exercices.
+   Deux jeux derrière, un jour sur deux : memo (mémorisation, ici) et atelier (calcul mental, dans jeux.js). */
+const estAtelier = id => id === 'memo' || id === 'atelier';
+
+/* nom : le besoin. cas : la situation de départ. t : les techniques qui y répondent ; chacune n'a qu'un seul besoin. */
+const BESOINS = [
+  { d: 'memo', nom: 'Retenir un numéro de téléphone', cas: 'On te dicte un numéro et tu n’as rien pour le noter.', t: ['regrouper'] },
+  { d: 'memo', nom: 'Retenir une liste d’achats', cas: 'Tu pars au magasin sans ta liste.', t: ['histoire', 'lieux', 'crochets'] },
+  { d: 'memo', nom: 'Retenir des noms', cas: 'On te présente plusieurs personnes à la suite.', t: ['detail'] },
+  { d: 'memo', nom: 'Penser à faire quelque chose', cas: 'Tu te dis « il faudra que j’y pense », puis tu oublies.', t: ['quand'] },
+  { d: 'memo', nom: 'Apprendre un mot étranger', cas: 'Tu lis un mot nouveau et tu veux encore le savoir demain.', t: ['image'] },
+  { d: 'memo', nom: 'Retenir une suite dans l’ordre', cas: 'Des étapes, des planètes, des dates : c’est l’ordre qui compte.', t: ['initiales'] },
+  { d: 'memo', nom: 'Retenir un code', cas: 'Un digicode, un cadenas, un casier : des chiffres sans aucun sens.', t: ['formes', 'consonnes'] },
+  { d: 'memo', nom: 'Parler sans tes notes', cas: 'Tu as un exposé à faire et tu veux regarder les gens, pas ta feuille.', t: ['idees'] },
+  { d: 'memo', nom: 'Retenir ce que tu lis', cas: 'Tu lis un article intéressant. Demain, il n’en restera presque rien.', t: ['pourquoi'] },
+  { d: 'atelier', nom: 'Additionner de tête', cas: 'Deux prix, deux durées : tu veux le total sans sortir ton téléphone.', t: ['dizaine'] },
+  { d: 'atelier', nom: 'Calculer ce qui reste', cas: 'Un budget, une durée : combien reste-t-il ?', t: ['decaler'] },
+  { d: 'atelier', nom: 'Calculer une remise', cas: 'L’étiquette annonce un pourcentage. Combien gagnes-tu vraiment ?', t: ['dix', 'echange'] },
+  { d: 'atelier', nom: 'Multiplier de tête', cas: 'Plusieurs places, plusieurs parts : il faut multiplier, vite et juste.', t: ['fois5', 'fois9', 'doubler', 'decouper', 'onze'] },
+  { d: 'atelier', nom: 'Partager une addition', cas: 'Le restaurant apporte une seule note pour toute la table.', t: ['div5'] },
+  { d: 'atelier', nom: 'Payer plusieurs articles', cas: 'Plusieurs articles au même prix : combien vas-tu payer ?', t: ['rond', 'vingtcinq'] },
+  { d: 'atelier', nom: 'Calculer une surface', cas: 'Une pièce, un jardin : combien de mètres carrés ?', t: ['moitie', 'carre5', 'autour'] },
+];
+const besoinDe = t => BESOINS.find(b => b.t.includes(t));
+
+/* S.ateliers[technique] = { n: fois travaillée, s: dernier score, j: date }. Voir une technique sur la carte
+   d'un autre jeu ne compte pas : ici, on veut l'avoir vraiment exercée.
+   Ordre : une technique ratée récemment, puis une nouvelle, puis la moins acquise, la plus ancienne d'abord. */
+function choisirAtelier(id, besoin) {
+  const A = S.ateliers || {}, ok = t => Math.min(ACQUISE, S.tech?.[t]?.ok || 0);
+  let l = TECH_JEU[id].filter(([, n]) => n <= niveau(id)).map(([t]) => t);
+  if (besoin) { const x = l.filter(t => besoin.t.includes(t)); l = x.length ? x : besoin.t.slice(0, 1); }
+  const v = S.conseil?.[id];
+  if (v && l.includes(v) && (A[v]?.n || 0) < 3 && !(A[v]?.s >= 80)) return v;
+  return l.find(t => !A[t]) || [...l].sort((a, b) => ok(a) - ok(b) || (A[a].j < A[b].j ? -1 : A[a].j > A[b].j ? 1 : A[a].n - A[b].n))[0];
+}
+function noterAtelier(t, score) { const a = (S.ateliers ||= {})[t] ||= { n: 0 }; a.n++; a.s = score; a.j = cleJour(); sauver(); }
+
+/* ================= CALCUL : LA SITUATION RÉELLE =================
+   Deux énoncés par technique, à partir du calcul { a, b } fabriqué par TOURS. */
+const SITUATIONS = {
+  dizaine: [x => `Un livre à ${x.a} € et un jeu à ${x.b} €. Combien en tout ?`, x => `${x.a} minutes de marche ce matin, ${x.b} ce soir. Combien en tout ?`],
+  decaler: [x => `Tu as ${x.a} € et tu en dépenses ${x.b}. Combien reste-t-il ?`, x => `Un film dure ${x.a} minutes et tu en as vu ${x.b}. Combien en reste-t-il ?`],
+  fois5: [x => `Cinq places à ${x.a} € chacune. Quel est le total ?`, x => `Cinq cartons de ${x.a} livres. Combien de livres ?`],
+  fois9: [x => `Neuf mensualités de ${x.a} €. Combien en tout ?`, x => `Neuf rangées de ${x.a} chaises. Combien de chaises ?`],
+  doubler: [x => `${x.b} personnes paient ${x.a} € chacune. Combien en tout ?`, x => `${x.b} cartons de ${x.a} verres. Combien de verres ?`],
+  decouper: [x => `${x.a} nuits à ${x.b} € la nuit. Quel est le total ?`, x => `${x.a} boîtes de ${x.b} vis. Combien de vis ?`],
+  onze: [x => `Onze joueurs paient ${x.a} € chacun. Combien en tout ?`, x => `Onze cars de ${x.a} places. Combien de places ?`],
+  div5: [x => `Une addition de ${x.a} € à partager à cinq. Combien chacun ?`, x => `${x.a} photos à répartir dans cinq albums. Combien par album ?`],
+  dix: [x => `Un article à ${x.b} €, remise de ${x.a} %. De combien baisse le prix ?`, x => `${x.a} % de tes ${x.b} photos sont floues. Combien de photos ?`],
+  echange: [x => `Un article à ${x.b} €, remise de ${x.a} %. De combien baisse le prix ?`, x => `${x.a} % des ${x.b} invités sont absents. Combien d’absents ?`],
+  rond: [x => `${x.b} articles à ${x.a} €. Combien vas-tu payer ?`, x => `${x.b} boîtes de ${x.a} clous. Combien de clous ?`],
+  vingtcinq: [x => `${x.a} entrées à 25 €. Combien vas-tu payer ?`, x => `${x.a} paquets de 25 feuilles. Combien de feuilles ?`],
+  moitie: [x => `Une terrasse de ${x.a} mètres sur ${x.b}. Combien de mètres carrés ?`, x => `${x.a} mètres carrés de parquet à ${x.b} € le mètre carré. Quel prix ?`],
+  carre5: [x => `Un terrain carré de ${x.a} mètres de côté. Combien de mètres carrés ?`, x => `${x.a} rangées de ${x.a} arbres. Combien d’arbres ?`],
+  autour: [x => `Un jardin de ${x.a} mètres sur ${x.b}. Combien de mètres carrés ?`, x => `${x.a} rangées de ${x.b} sièges. Combien de sièges ?`],
+};
+
+/* ================= MÉMOIRE : LA MATIÈRE ================= */
+/* Aucun article commun avec COURSES : la liste de l'atelier ne doit pas brouiller le message du jour. */
+const ACHATS = ['une éponge', 'un balai', 'une ampoule', 'un cadenas', 'une passoire', 'un arrosoir', 'un coussin', 'une casserole', 'un tournevis', 'un rideau', 'un cintre', 'une poubelle', 'un tapis', 'une agrafeuse', 'un parasol', 'un pinceau', 'une corde', 'un miroir', 'une louche', 'un réveil', 'un thermomètre', 'un hamac', 'un entonnoir', 'une nappe'];
+const CROCHETS = ['un nain', 'un feu', 'un roi', 'du plâtre', 'un singe', 'une saucisse', 'une chaussette', 'une truite', 'un œuf', 'de la réglisse'];
+const DESSINS = ['une bague', 'une bougie', 'un cygne', 'une mouette', 'un voilier', 'un hameçon', 'une cerise', 'un boomerang', 'un bonhomme de neige', 'un ballon et son fil'];
+const CONSONNES = ['S ou Z', 'T ou D', 'N', 'M', 'R', 'L', 'CH ou J', 'K ou G dur', 'F ou V', 'P ou B'];
+const EN_MOTS = { 10: 'tasse', 14: 'taureau', 19: 'tapis', 21: 'note', 25: 'Noël', 29: 'nappe', 30: 'mousse', 31: 'moto', 34: 'mur', 35: 'malle', 36: 'mouche', 40: 'rose', 41: 'radeau', 43: 'rame', 45: 'rouleau', 47: 'roc', 49: 'robe', 50: 'lasso', 52: 'lune', 57: 'lac', 58: 'lave', 59: 'loupe', 60: 'chaise', 62: 'chaîne', 64: 'char', 65: 'châle', 69: 'jupe', 70: 'caisse', 72: 'canne', 74: 'gare', 75: 'école', 78: 'café', 79: 'cape', 80: 'vase', 81: 'fête', 84: 'phare', 85: 'voile', 87: 'phoque', 91: 'botte', 92: 'panneau', 94: 'poire', 95: 'balle', 96: 'bûche', 97: 'bague' };
+const ENDROITS = ['le casier', 'la chambre', 'le quai', 'le vestiaire', 'la table', 'la place de parking', 'le bureau', 'la boîte aux lettres'];
+const PORTES = ['La porte de l’immeuble', 'Le cadenas du vélo', 'L’alarme de la maison', 'La valise', 'Le portail du jardin'];
+/* repère, action, question : « quand [repère], je [action] ». */
+const MOMENTS = [['je pose ma tasse du matin', 'appeler le dentiste'], ['je ferme la porte d’entrée', 'sortir la poubelle'], ['j’enlève mes chaussures', 'arroser les plantes'], ['je monte dans le bus', 'réserver le train'], ['je me brosse les dents', 'préparer mon sac'], ['je passe devant la mairie', 'poster la lettre'], ['j’allume l’ordinateur', 'payer la facture'], ['je m’assois à table', 'prendre mon médicament'], ['je croise ma voisine', 'rapporter le parapluie']];
+/* italien, français, ce que le son évoque. */
+const ITALIEN = [['la scarpa', 'la chaussure', 'une écharpe'], ['il cane', 'le chien', 'une canne'], ['la gonna', 'la jupe', 'une gomme'], ['la farfalla', 'le papillon', 'farfelu'], ['il topo', 'la souris', 'une taupe'], ['la nonna', 'la grand-mère', 'une nonne'], ['il burro', 'le beurre', 'un bourricot'], ['la mela', 'la pomme', 'un melon'], ['il pesce', 'le poisson', 'une pêche'], ['il gufo', 'le hibou', 'un gouffre'], ['la cipolla', 'l’oignon', 'six poules'], ['la volpe', 'le renard', 'un vol de poules'], ['il letto', 'le lit', 'du lait'], ['il coltello', 'le couteau', 'de la colle'], ['il sasso', 'le caillou', 'un sac'], ['la strega', 'la sorcière', 'le stress'], ['la scala', 'l’escalier', 'une escalade'], ['la rana', 'la grenouille', 'une rainette']];
+const ORDRES = [['Les phases de la mitose', 'Prophase', 'Métaphase', 'Anaphase', 'Télophase'], ['Les vertèbres, de haut en bas', 'Cervicales', 'Thoraciques', 'Lombaires', 'Sacrum', 'Coccyx'], ['Les dynasties des rois de France', 'Mérovingiens', 'Carolingiens', 'Capétiens', 'Valois', 'Bourbons'],
+  ['Les préfixes, du plus petit au plus grand', 'Kilo', 'Méga', 'Giga', 'Téra', 'Péta', 'Exa'], ['Les périodes de l’ère primaire', 'Cambrien', 'Ordovicien', 'Silurien', 'Dévonien', 'Carbonifère', 'Permien'], ['Le classement des êtres vivants', 'Règne', 'Embranchement', 'Classe', 'Ordre', 'Famille', 'Genre', 'Espèce'],
+  ['Les couleurs de l’arc-en-ciel', 'Rouge', 'Orange', 'Jaune', 'Vert', 'Bleu', 'Indigo', 'Violet'], ['Les planètes depuis le Soleil', 'Mercure', 'Vénus', 'Terre', 'Mars', 'Jupiter', 'Saturne', 'Uranus', 'Neptune'], ['Les présidents depuis 1959', 'De Gaulle', 'Pompidou', 'Giscard d’Estaing', 'Mitterrand', 'Chirac', 'Sarkozy', 'Hollande', 'Macron']];
+const EXPOSES = [['Présenter ton club de randonnée', 'Qui nous sommes', 'Les sorties du mois', 'Le matériel à prévoir', 'La sécurité en montagne', 'Le prix de l’inscription', 'Le pot de bienvenue'], ['Proposer un compost dans l’immeuble', 'Nos poubelles débordent', 'Ce qu’on peut composter', 'L’endroit choisi dans la cour', 'La question des odeurs', 'Le tour de rôle', 'Le terreau pour les balcons'],
+  ['Raconter ton voyage en Écosse', 'Le ferry de nuit', 'Les châteaux dans la brume', 'La panne de voiture', 'Le concert au pub', 'La plage déserte', 'Les photos du retour'], ['Demander un jour de télétravail', 'Mon poste aujourd’hui', 'Deux heures de trajet', 'Les tâches faisables à distance', 'Rester joignable', 'Un essai de trois mois', 'Le bilan ensemble']];
+/* fait, la question du rappel, réponse, leurres, raison. */
+const FAITS = [
+  ['Le miel se conserve pendant des années.', 'Quel aliment se garde des années dans son pot ?', 'le miel', ['le beurre', 'la confiture', 'le yaourt'], 'Il contient trop peu d’eau pour que les microbes s’y développent.'],
+  ['Les flamants roses naissent gris.', 'De quelle couleur naissent les flamants roses ?', 'gris', ['roses', 'blancs', 'noirs'], 'Le rose vient de ce qu’ils mangent, petit à petit.'],
+  ['La tour Eiffel est un peu plus haute en été.', 'Quel monument est un peu plus haut en été ?', 'la tour Eiffel', ['l’Arc de Triomphe', 'Notre-Dame', 'le Panthéon'], 'Le fer se dilate à la chaleur.'],
+  ['Sur Vénus, un tour sur soi dure plus longtemps qu’une année.', 'Quelle planète met plus d’un an à tourner sur elle-même ?', 'Vénus', ['Mars', 'Jupiter', 'Saturne'], 'Elle tourne très lentement sur elle-même, mais fait le tour du Soleil en 225 jours.'],
+  ['Au-dessus de l’Atlantique, l’avion va plus vite vers l’est.', 'Au-dessus de l’Atlantique, vers où l’avion va-t-il plus vite ?', 'l’est', ['l’ouest', 'le nord', 'le sud'], 'De forts vents d’altitude soufflent d’ouest en est et le poussent.'],
+  ['L’hippopotame fabrique un liquide rouge sur sa peau.', 'Quel animal fabrique un liquide rouge sur sa peau ?', 'l’hippopotame', ['le rhinocéros', 'le crocodile', 'l’éléphant'], 'Ce liquide protège sa peau nue du soleil.'],
+  ['En montagne, l’eau bout avant cent degrés.', 'Où l’eau bout-elle avant cent degrés ?', 'en montagne', ['au bord de la mer', 'dans une grotte', 'dans le désert'], 'L’air y appuie moins fort sur l’eau, qui devient vapeur plus facilement.'],
+  ['Le jaune des feuilles d’automne est déjà là en été.', 'Quelle couleur d’automne est déjà dans la feuille en été ?', 'le jaune', ['le bleu', 'le violet', 'le noir'], 'Le vert la cache. Quand il disparaît, on la voit enfin.'],
+  ['Le squelette du requin est en cartilage.', 'En quoi est le squelette du requin ?', 'en cartilage', ['en os', 'en corne', 'en ivoire'], 'Le cartilage est plus léger que l’os, ce qui l’aide à ne pas couler.'],
+  ['Le sel empêche la route de geler à zéro degré.', 'Que répand-on pour que la route ne gèle pas à zéro degré ?', 'du sel', ['du sucre', 'de la craie', 'du plâtre'], 'L’eau salée gèle à une température plus basse que l’eau pure.'],
+  ['La bosse du dromadaire contient de la graisse.', 'Que contient la bosse du dromadaire ?', 'de la graisse', ['de l’eau', 'du sang', 'de l’air'], 'C’est sa réserve d’énergie pour les longs trajets sans nourriture.'],
+  ['Le koala dort une vingtaine d’heures par jour.', 'Quel animal dort une vingtaine d’heures par jour ?', 'le koala', ['le kangourou', 'le castor', 'le renard'], 'Ses feuilles d’eucalyptus nourrissent très peu : il économise ses forces.'],
+];
+
+/* ================= MÉMOIRE : LES EXERCICES =================
+   ex : l'exemple, [situation, étape, étape…].
+   sit : des situations où cette technique est la bonne. fam : les techniques d'une même famille ne se servent jamais de leurre.
+   tour(n, guide, avant) fabrique un exercice : { dit, vue, aide, ms, verif, q, liste }.
+     guide = premier essai, avec les coups de pouce ; image = le joueur peut décrire son image.
+     q : [{ t, bon, o }] réponse écrite puis reconnue ; num = réponse en chiffres ; choix = seulement un choix. */
+const gras = (a, b) => h('li', {}, h('b', {}, a), b && ` : ${b}`);
+const enListe = l => h('ul', { class: 'faits' + (l.length > 4 ? ' deux' : '') }, l);
+const horsDe = (t, avant) => t.filter(x => !(avant || []).includes(x));
+const nChiffres = l => { const s = [String(rnd(1, 9))]; while (s.length < l) { const d = String(rnd(0, 9)); if (d !== s.at(-1)) s.push(d); } return s.join(''); };
+const paires = s => s.match(/..?/g);
+const achats = (k, avant) => tirer(horsDe(ACHATS, avant), k);
+const aLaListe = (l, extra) => ({ liste: l, garde: l, ...extra });
+const MEMO = {
+  regrouper: { fam: 'nombres', sit: ['Un ami te crie son numéro de téléphone par la fenêtre.', 'On te dicte ton numéro de client, une seule fois.'],
+    ex: ['471982', 'Coupe en paires : 47, 19, 82.', 'Accroche ce que tu peux : 47, le Lot-et-Garonne. 82, une année.', 'Redis les trois nombres, avec le même rythme.'],
+    tour: (n, g) => { const l = g ? 6 : borne(6 + 2 * Math.floor((n + 1) / 3), 6, 12), s = l === 10 ? '06' + nChiffres(8) : nChiffres(l);
+      return { dit: g ? 'Lis-le par blocs. Un âge, une année, un département te vient-il ?' : 'Un nouveau numéro. À toi de le couper.', vue: h('div', { class: 'gros calcul' }, g ? paires(s).join('   ') : s), ms: 6000 + l * 1700, q: [{ t: 'Le numéro ?', bon: s, num: true, mem: `Par blocs : ${paires(s).join(', ')}.` }] }; } },
+  histoire: { fam: 'listes', image: 'Raconte ton histoire en une phrase, ou garde-la en tête.', sit: ['Sept articles à acheter, et ton téléphone n’a plus de batterie.', 'Il faut rapporter cinq objets de la cave.'],
+    ex: ['un balai, un miroir, une corde', 'Le balai danse devant le miroir.', 'Le miroir se fâche et l’attache avec la corde.', 'Chaque objet amène le suivant. Tire le premier, tout vient.'],
+    tour: (n, g, a) => { const l = achats(g ? 3 : borne(4 + Math.floor(n / 3), 4, 9), a); return aLaListe(l, { dit: g ? 'Chaque objet doit agir sur le suivant.' : 'Une nouvelle liste. Invente ton histoire.', vue: enListe(l.map(x => gras(maj1(x)))), ms: 8000 + l.length * 6000 }); } },
+  lieux: { fam: 'listes', image: 'Que se passe-t-il au premier endroit ? Décris-le, ou garde-le en tête.', sit: ['Tu veux garder une longue liste en tête jusqu’à ce soir.', 'Une dizaine de choses à emporter en vacances, à retenir sans papier.'],
+    ex: ['une éponge, un tapis, un réveil', 'Pars de ta porte d’entrée : l’éponge bouche la serrure.', 'Dans ton couloir : le tapis grimpe au mur.', 'Dans ta cuisine : le réveil sonne dans le four. Refais le trajet pour tout retrouver.'],
+    tour: (n, g, a) => { const l = achats(g ? 3 : borne(4 + Math.floor(n / 3), 4, 9), a); return aLaListe(l, { dit: g ? 'Chez toi : la porte, puis deux pièces. Un objet à chaque endroit.' : 'Continue chez toi, dans d’autres pièces.', vue: enListe(l.map(x => gras(maj1(x)))), ms: 8000 + l.length * 6500 }); } },
+  crochets: { fam: 'listes', image: 'Décris une de tes images, ou garde-les en tête.', sit: ['On te demandera : « et le numéro 6 de la liste ? »', 'Dix consignes numérotées, à retrouver dans le désordre.'],
+    ex: ['Numéro 1 : une casserole', 'Chaque nombre a son image, qui sonne presque comme lui : un, un nain.', 'Le nain prend son bain dans la casserole.', 'Numéro 1 ? Un, nain… la casserole !'],
+    tour: (n, g, a) => { const l = achats(g ? 3 : borne(3 + Math.floor(n / 2), 4, 10), a); return { garde: l, dit: g ? 'Fais agir chaque objet avec l’image de son numéro.' : 'Une nouvelle liste numérotée.', vue: enListe(l.map((x, i) => h('li', {}, h('b', {}, `${i + 1}. ${maj1(x)}`), ` avec ${CROCHETS[i]}`))), ms: 8000 + l.length * 6500,
+      q: tirer(l, 4).map(x => ({ t: `Le numéro ${l.indexOf(x) + 1} ?`, bon: x, o: melange([x, ...tirer(l.length > 3 ? l.filter(y => y !== x) : ACHATS.filter(y => y !== x), 3)]), mem: `${l.indexOf(x) + 1}, c’est ${CROCHETS[l.indexOf(x)]}.` })) }; } },
+  detail: { fam: 'noms', image: 'Quel détail, quelle image ? Décris-en une, ou garde-la en tête.', sit: ['À une fête, on te présente quatre inconnus.', 'Une nouvelle collègue arrive et te dit comment elle s’appelle.'],
+    ex: ['Marius, une barbe', 'Choisis un seul détail du visage : la barbe.', 'Cherche ce que le prénom évoque : Marius, le vieux port de Marseille.', 'Relie les deux : des sardines dorment dans sa barbe.'],
+    tour: (n, g, a) => { const k = g ? 2 : borne(3 + Math.floor(n / 3), 3, 7); let l; do l = gens(k); while (a && l.some(x => a.includes(x.nom))); const noms = l.map(x => x.nom);
+      return { garde: noms, dit: g ? 'Un détail, le prénom, une image qui les relie.' : 'De nouvelles personnes. Un détail pour chacune.', vue: h('div', { class: 'galerie' }, l.map(x => h('figure', {}, visage(x), h('figcaption', {}, h('b', {}, x.nom))))), ms: 6000 + k * 5500,
+        q: tirer(l, 5).map(x => ({ vue: () => h('div', { class: 'portrait' }, visage(x)), t: 'Comment s’appelle cette personne ?', bon: x.nom, o: melange([x.nom, ...tirer(horsDe(PRENOMS.flat(), [x.nom]).filter(y => noms.includes(y) || k < 4), 3)]) })) }; } },
+  quand: { fam: 'gestes', image: 'Vois-toi en train de le faire. Décris la scène, ou garde-la en tête.', sit: ['Tu dois penser à rappeler ta sœur demain.', 'Tu oublies toujours de prendre ton médicament du soir.'],
+    ex: ['« Il faut que j’arrose les plantes. »', 'Choisis un moment qui arrivera forcément : enlever tes chaussures.', 'Relie-le au geste : quand j’enlève mes chaussures, j’arrose les plantes.', 'Vois-toi le faire. C’est le moment qui te le rappellera.'],
+    tour: (n, g, a) => { const l = tirer(MOMENTS.filter(x => !(a || []).includes(x[1])), g ? 2 : borne(3 + Math.floor(n / 3), 3, 7)); return { garde: l.map(x => x[1]), dit: g ? 'Vois la scène : le moment, puis le geste.' : 'D’autres plans. Relie chaque moment à son geste.', vue: enListe(l.map(x => gras(`Quand ${x[0]}`, x[1]))), ms: 6000 + l.length * 6000,
+      q: tirer(l, 5).map(x => ({ t: `Quand ${x[0]}…`, bon: x[1], o: melange([x[1], ...tirer(MOMENTS.map(y => y[1]).filter(y => y !== x[1]), 3)]) })) }; } },
+  image: { fam: 'mots', image: 'Décris une de tes images, ou garde-les en tête.', sit: ['Tu apprends dix mots de portugais avant un voyage.', 'Un terme technique que tu n’avais jamais entendu.'],
+    ex: ['il topo : la souris', 'Écoute le son : « topo » fait penser à une taupe.', 'Relie la taupe au sens : une taupe et une souris se partagent un tunnel.', 'Tu lis « topo » ? Taupe, tunnel… la souris !'],
+    tour: (n, g, a) => { const l = tirer(ITALIEN.filter(x => x[0] !== 'il topo' && !(a || []).includes(x[0])), g ? 2 : borne(3 + Math.floor(n / 3), 3, 8)); return { garde: l.map(x => x[0]), dit: g ? 'De l’italien. Le son t’est donné, trouve l’image.' : 'À toi de trouver le son, puis l’image.', vue: enListe(l.map(x => h('li', {}, h('b', { lang: 'it' }, x[0]), ` : ${x[1]}`, g && ` (on entend « ${x[2]} »)`))), ms: 6000 + l.length * 7000,
+      q: tirer(l, 5).map(x => ({ t: `Que veut dire « ${x[0]} » ?`, bon: x[1], o: melange([x[1], ...tirer(ITALIEN.map(y => y[1]).filter(y => y !== x[1]), 3)]), mem: `Le son fait penser à : ${x[2]}.` })) }; } },
+  initiales: { fam: 'listes', image: 'Écris ta phrase, un mot par lettre, ou garde-la en tête.', sit: ['Les cinq étapes d’un protocole, à réciter dans l’ordre exact.', 'La liste des rois d’une dynastie, du premier au dernier.'],
+    ex: ['Nord, Est, Sud, Ouest', 'Prends les premières lettres : N, E, S, O.', 'Un mot par lettre : Nos Enfants Sont Ordonnés.', 'Déroule la phrase : chaque mot te rend le suivant.'],
+    tour: (n, g, a) => { const max = g ? 5 : borne(5 + Math.floor(n / 3), 5, 8), l = ORDRES.filter(x => x[0] !== a?.[0] && x.length - 1 <= max), [titre, ...s] = pioche(g ? l : l.filter(x => x.length - 1 >= max - 1).length ? l.filter(x => x.length - 1 >= max - 1) : l);
+      return { garde: [titre], dit: g ? `${titre} : ${s.map(x => x === 'De Gaulle' ? 'G' : sansAccent(x)[0].toUpperCase()).join(', ')}.` : `${titre}.`, vue: enListe(s.map((x, i) => gras(`${i + 1}. ${x}`))), ms: 8000 + s.length * 5500,
+        q: s.map((x, i) => ({ t: i ? `Après ${s[i - 1]} ?` : 'Le premier ?', bon: x, o: melange([x, ...tirer(s.filter(y => y !== x), 3)]) })) }; } },
+  formes: { fam: 'nombres', image: 'Décris ta scène, ou garde-la en tête.', sit: ['Le code de la porte d’un ami : quatre chiffres sans logique.', 'La combinaison d’un cadenas, à retenir pour l’été.'],
+    ex: ['Le code 4 2 7 1', 'Chaque chiffre ressemble à un dessin : 4, un voilier. 2, un cygne. 7, un boomerang. 1, une bougie.', 'Fais-en une scène, dans l’ordre : sur le voilier, un cygne lance un boomerang qui souffle la bougie.', 'Rejoue la scène et lis les chiffres.'],
+    tour: (n, g, a) => { const k = g ? 1 : borne(1 + Math.floor(n / 4), 1, 3), l = tirer(horsDe(PORTES, a), k).map(x => [x, nChiffres(4)]), dess = c => [...c].map(d => DESSINS[d]).join(', ');
+      return { garde: l.map(x => x[0]), dit: g ? 'Relie les quatre dessins dans une petite scène.' : k > 1 ? 'De nouveaux codes, et une scène pour chacun.' : 'Un nouveau code. Trouve les dessins, puis la scène.', vue: h('div', { class: 'codes' }, l.map(x => h('div', {}, h('p', {}, x[0]), h('div', { class: 'gros calcul' }, x[1]), g && h('p', { class: 'info' }, dess(x[1]))))), aide: g || n < 6 ? DESSINS.map((x, i) => `${i} ${x}`.replace(/ /g, '\u00a0')).join(', ') + '.' : null, ms: 12000 + k * 12000,
+        q: melange(l).map(x => ({ t: `${x[0]} ?`, bon: x[1], num: true, mem: `${maj1(dess(x[1]))}.` })) }; } },
+  consonnes: { fam: 'nombres', image: 'Décris une de tes images, ou garde-les en tête.', sit: ['Trois numéros de chambre à ne pas mélanger.', 'Des dates à savoir encore dans un mois.'],
+    ex: ['Le casier 34', 'Chaque chiffre a son son : 3, c’est M. 4, c’est R.', 'Ajoute des voyelles pour faire un mot : M, R, un mur.', 'Un mur bouche ton casier. Mur : M, R, donc 34.'],
+    verif: () => tirer(Object.entries(EN_MOTS), 2).map(([c, m]) => [`Quel nombre se cache dans « ${m} » ?`, c]),
+    tour: (n, g, a) => { const k = g ? 2 : borne(3 + Math.floor(n / 4), 3, 6), e = tirer(horsDe(ENDROITS, a), k), m = tirer(Object.keys(EN_MOTS), k), l = e.map((x, i) => [x, m[i]]);
+      return { garde: e, dit: g ? 'Relie le mot à l’endroit par une image.' : 'De nouveaux numéros, avec leur mot.', vue: enListe(l.map(x => gras(`${maj1(x[0])}, ${x[1]}`, EN_MOTS[x[1]]))), aide: g || n < 9 ? codeConsonnes : null, ms: 8000 + k * 7000,
+        q: tirer(l, 5).map(x => ({ t: `${maj1(x[0])} ?`, bon: x[1], num: true, aide: n < 9 ? codeConsonnes : null, mem: `L’image : ${EN_MOTS[x[1]]}.` })) }; } },
+  idees: { fam: 'listes', image: 'Quelle image, à quel endroit ? Décris-en une, ou garde-les en tête.', sit: ['Demain, tu présentes un projet devant dix personnes.', 'Tu dis quelques mots à un mariage, sans papier.'],
+    ex: ['Un exposé : le budget, puis les délais', 'Réduis chaque idée à une image : une tirelire, un sablier.', 'Pose-les sur ton trajet : la tirelire bloque la porte, le sablier coule dans l’évier.', 'En parlant, avance dans la maison : chaque endroit te donne l’idée suivante.'],
+    tour: (n, g, a) => { const [titre, ...i] = pioche(EXPOSES.filter(x => x[0] !== a?.[0])), s = i.slice(0, g ? 3 : borne(4 + Math.floor(n / 4), 4, 6));
+      return { garde: [titre], dit: `${titre}. Une image par idée, un endroit par image.`, vue: enListe(s.map((x, k) => gras(`${k + 1}. ${x}`))), ms: 8000 + s.length * 7000,
+        q: s.slice(0, -1).map((x, k) => ({ t: k ? `Après « ${s[k - 1]} » ?` : 'Par quoi commences-tu ?', bon: x, choix: true, o: melange([x, ...tirer(i.filter(y => y !== x && y !== s[k - 1]), 3)]) })) }; } },
+  pourquoi: { fam: 'lectures', sit: ['Tu veux garder l’essentiel d’un documentaire.', 'Un chapitre d’histoire naturelle à comprendre pour un examen.'],
+    ex: ['Les chauves-souris crient en volant.', 'Demande-toi : pourquoi est-ce logique ?', 'Elles chassent la nuit. L’écho du cri leur dit où est l’insecte.', 'Le fait tient maintenant à une raison : tu peux le reconstruire.'],
+    image: 'À ton avis, pourquoi ? Réponds en quelques mots, puis compare.',
+    tour: (n, g, a) => { const l = tirer(FAITS.filter(x => !(a || []).includes(x[0])), g ? 1 : borne(3 + Math.floor(n / 3), 3, 7)); return { garde: l.map(x => x[0]), dit: g ? 'Pourquoi est-ce logique ?' : 'Pour chaque fait, cherche une raison dans ta tête.', vue: enListe(l.map(x => gras(x[0]))), ms: 8000 + l.length * 8000, compare: g && l[0][4],
+      q: tirer(l, 5).map(x => ({ t: x[1], bon: x[2], o: melange([x[2], ...x[3]]), mem: x[4] })) }; } },
+};
+const codeConsonnes = CONSONNES.map((x, i) => `${i} : ${x}`.replace(/ /g, '\u00a0')).join(', ') + '.';
+
+/* ================= MÉMOIRE : LA PARTIE =================
+   Même parcours que l'atelier de calcul : exemple, essai guidé, essai seul, choix de la bonne technique.
+   Les questions de choix séparent l'apprentissage du rappel : on teste la mémoire après un détour. */
+async function rappelMemo(p, x) {
+  if (x.liste) {
+    const N = x.liste.length; p.manches(0); p.consigne(`Les ${N} articles ? Écris-les un par un.`);
+    const c = await citer(p, x.liste, N + 1), reste = x.liste.filter(y => !c.includes(y));
+    vider(p.zone); await p.verdict(!reste.length, reste.length ? `${c.length} sur ${N}. Il manquait : ${reste.join(', ')}.` : 'Liste complète !', reste.length ? 0 : 1000);
+    return [Math.round(c.length / N * 100)];
+  }
+  const scores = []; p.manches(x.q.length);
+  for (const q of x.q) {
+    let s; p.consigne(q.vue ? q.t : 'De mémoire.'); vider(p.zone, q.vue ? q.vue() : enonce(q.t), q.aide && h('p', { class: 'info code-aide' }, q.aide));
+    if (q.num) {
+      p.solution = q.bon; const r = await p.saisir(q.bon.length, q.bon.length), ok = r === q.bon; p.zone.lastChild.remove();
+      s = ok ? 100 : Math.round([...q.bon].filter((c, i) => c === r[i]).length / q.bon.length * 45);
+      await p.verdict(ok, ok ? 'Exact !' : `C’était ${q.bon}. ${q.mem || ''}`, ok ? 800 : 0);
+    } else if (q.choix) {
+      p.solution = q.bon; const ok = await p.choix(q.o, q.bon) === q.bon; s = ok ? 100 : 0;
+      await p.verdict(ok, ok ? 'Oui !' : `C’était : ${q.bon}.`, ok ? 700 : 0);
+    } else {
+      s = await rappelLibre(p, q);
+      if (s < 100 && q.mem) { vider(p.zone, h('p', { class: 'regle' }, q.mem)); await p.continuer(); }
+    }
+    scores.push(s); p.manche(s);
+  }
+  return scores;
+}
+async function jeuMemo(p, n, t) {
+  const M = MEMO[t], pas = h('ul', { class: 'faits' }), bloc = x => [x.vue, x.aide && h('p', { class: 'info code-aide' }, x.aide)];
+  /* 1. L'exemple, étape par étape. */
+  p.manches(0); p.solution = null; p.consigne(`${TECH[t].nom} : regarde l’exemple.`); vider(p.zone, h('p', { class: 'probleme' }, M.ex[0]), pas);
+  const et = M.ex.slice(1);
+  for (const [i, e] of et.entries()) { pas.append(h('li', {}, fr(e))); await p.continuer(i < et.length - 1 ? 'Étape suivante' : 'À moi'); }
+  /* 2. Un premier essai, guidé et sans chronomètre. */
+  if (M.verif) for (const [q, bon] of M.verif()) {
+    p.consigne('Entraîne-toi d’abord à lire le code.'); vider(p.zone, enonce(q), h('p', { class: 'info code-aide' }, codeConsonnes)); p.solution = bon;
+    const ok = await p.saisir(2, 2) === bon; p.zone.lastChild.remove(); await p.verdict(ok, ok ? `Oui, ${bon}.` : `C’est ${bon} : ${CONSONNES[bon[0]]}, puis ${CONSONNES[bon[1]]}.`, ok ? 700 : 0);
+  }
+  const a = M.tour(n, true); p.solution = null; p.consigne(a.dit); vider(p.zone, bloc(a));
+  if (M.image) {
+    p.zone.append(h('p', { class: 'regle' }, M.image)); const dit = await p.ecrire(a.compare ? 'Voir la raison' : 'Je l’ai en tête');
+    if (a.compare) { vider(p.zone, a.vue, dit && h('p', {}, h('b', {}, 'Toi : '), dit), h('p', { class: 'regle' }, a.compare)); await p.continuer('C’est retenu'); }
+  } else await p.continuer('C’est retenu');
+  vider(p.zone); p.consigne('Et maintenant, sans regarder…'); await p.attendre(900);
+  const guide = await rappelMemo(p, a);
+  /* 3. Seul, en temps limité. */
+  const b = M.tour(n, false, a.garde); p.manches(0); p.solution = null; p.consigne(b.dit); vider(p.zone, bloc(b)); await p.observer(b.ms, 'C’est retenu');
+  /* 4. Le détour : choisir la technique qui convient. */
+  const T = TECH_JEU.memo.map(([u]) => u), connues = T.filter(u => u !== t && S.ateliers?.[u]), rates = [], choix = [];
+  const autre = pioche(connues.length ? connues : T.filter(u => u !== t && MEMO[u].fam !== M.fam)); p.manches(2);
+  for (const u of melange([t, autre])) {
+    p.consigne('Petit détour : quelle technique convient ici ?'); vider(p.zone, h('p', { class: 'probleme' }, pioche(MEMO[u].sit))); p.solution = TECH[u].nom;
+    /* Un leurre par famille, jamais de la famille de la bonne réponse : une seule réponse est défendable. */
+    const fams = tirer([...new Set(T.map(v => MEMO[v].fam))].filter(f => f !== MEMO[u].fam), 2), leurres = fams.map(f => pioche(T.filter(v => MEMO[v].fam === f)));
+    const ok = await p.choix(melange([u, ...leurres]).map(v => TECH[v].nom), TECH[u].nom, z => z, 'mots') === TECH[u].nom;
+    if (!ok) rates.push(u); choix.push(ok ? 100 : 0); p.manche(ok ? 100 : 0);
+    await p.verdict(ok, ok ? 'Oui, c’est la bonne.' : `Plutôt « ${TECH[u].nom} ». ${TECH[u].geste}`, ok ? 700 : 0);
+  }
+  /* 5. Le rappel, après le détour. */
+  p.consigne('On revient à ce que tu as retenu.'); vider(p.zone); await p.attendre(900);
+  const seul = moyenne(await rappelMemo(p, b)), score = Math.round(moyenne(guide) * .2 + moyenne(choix) * .2 + seul * .6);
+  const sues = T.filter(u => S.tech?.[u]?.ok || (u === t && score >= 80)).length;
+  return { score, detail: `${seul} % retrouvé seul, après le détour`, m: sues || null, tech: seul < 80 ? t : rates[0] };
+}
