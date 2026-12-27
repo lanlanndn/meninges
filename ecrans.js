@@ -99,7 +99,7 @@ function plateau(couleur, quitter, etapeTxt) {
 }
 const etiquetteNiveau = id => `Niveau ${niveau(id)} sur ${NIVEAU_MAX}`;
 const crans = id => h('span', { class: 'cran', role: 'img', 'aria-label': etiquetteNiveau(id) }, Array.from({ length: NIVEAU_MAX }, (_, i) => { const x = niveauFin(id) - i; return h('i', { class: x >= 1 ? 'on' : '', style: x > 0 && x < 1 ? `background:linear-gradient(90deg,var(--d) ${x * 100}%,transparent 0) var(--creux,#dfe2f0)` : null }); }));
-const niveauJeu = id => h('div', { class: 'niveau-jeu' }, h('b', {}, `Niveau ${niveau(id)}`), crans(id), h('span', {}, 'Il se règle pour que tu réussisses environ 85 % du temps.'));
+const niveauJeu = id => h('div', { class: 'niveau-jeu' }, h('b', {}, `Niveau ${niveau(id)}`), crans(id));
 
 const liensRef = refs => refs.map((k, i) => [i ? ', ' : '', h('a', { href: 'https://doi.org/' + REF[k][1], target: '_blank', rel: 'noopener noreferrer' }, REF[k][0])]);
 const jaugePreuve = n => h('span', { class: 'preuve' }, h('span', { class: 'crans-preuve', 'aria-hidden': 'true' }, [1, 2, 3].map(i => h('i', { class: i <= n ? 'on' : '' }))), PREUVES[n]);
@@ -109,12 +109,13 @@ async function lancer(id, quitter, etapeTxt, voulue) {
   const J = JEUX[id], coul = DOMAINES[J.d][1];
   let p = plateau(coul, quitter, etapeTxt);
   const t = voulue || (estAtelier(id) ? choisirAtelier(id) : choisirTech(id)), b = estAtelier(id) && besoinDe(t);
+  let vue = !!b;
   p.consigne(b ? b.nom : J.nom);
-  vider(p.zone, h('div', { class: 'intro avant', style: `--d:${coul}` }, h('div', {}, gommette(J.f, J.c, 'geante'), h('p', { class: 'regle' }, b ? b.cas : J.regle), niveauJeu(id)), h('div', {}, carteTech(t, id), etudeJeu(id))));
+  vider(p.zone, h('div', { class: 'intro avant', style: `--d:${coul}` }, gommette(J.f, J.c, 'geante'), h('p', { class: 'regle' }, b ? b.cas : J.regle), niveauJeu(id), ampoule(t, id, voulue && !b, () => { vue = true; }, etudeJeu(id))));
   await p.continuer(b ? 'Apprendre la technique' : 'Jouer');
   vider(p.zone);
   const r = await J.jouer(p, niveau(id), t);
-  const delta = noter(id, r.score, r.m), pas = dernierPas; noterTech(id, t, r); if (b) noterAtelier(t, r.score);
+  const delta = noter(id, r.score, r.m), pas = dernierPas; noterTech(id, t, r, vue); if (b) noterAtelier(t, r.score);
   return { ...r, delta, pas, p, t };
 }
 const mention = s => s >= 90 ? 'Magistral' : s >= 70 ? 'Bien joué' : s >= 45 ? 'Pas mal' : 'Ça va venir';
@@ -153,10 +154,10 @@ async function seance() {
     } else if (id === 'mots') {
       const p = plateau(DOMAINES.memoire[1], accueil, txt), r = await reviserMots(p, c); p.tuer(); if (r) S.hist.push({ j: c, id, s: r.score, n: 1 });
     } else if (id === 'message') {
-      const p = plateau(C.violet, accueil, txt); j.tech ||= choisirTech('rappel'); await memoriserMessage(p, j.message, j.tech); p.tuer();
+      const p = plateau(C.violet, accueil, txt); j.tech ||= choisirTech('rappel'); await memoriserMessage(p, j.message, j.tech, () => { j.techVue = true; sauver(); }); p.tuer();
     } else if (id === 'rappel') {
       const p = plateau(C.violet, accueil, txt), r = await rappelerMessage(p, j.message); compter();
-      j.rappel = r.score; r.delta = noter('rappel', r.score); r.pas = dernierPas; r.t = j.tech || choisirTech('rappel'); noterTech('rappel', r.t, r);
+      j.rappel = r.score; r.delta = noter('rappel', r.score); r.pas = dernierPas; r.t = j.tech || choisirTech('rappel'); noterTech('rappel', r.t, r, j.techVue);
       j.etape++; j.fini = true; j.total = moyenne([...Object.values(j.scores), r.score]);
       S.precedent = { j: c, message: j.message }; if (j.message.garde) archiver(c, j.message); delete j.message; if (j.hier) j.hier = true; sauver();
       bilanJeu(p, 'rappel', r); await p.continuer('Voir le bilan'); return bilanJour(c, j);

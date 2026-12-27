@@ -62,7 +62,7 @@ ul,ol{list-style:none;padding:0}
 .segments button{min-height:2.7rem;padding:.3rem 1.15rem;border-radius:99px;font-weight:700}
 .segments button:hover{background:var(--doux)}.segments [aria-pressed=true]{background:var(--bleu);color:#fff}
 .niveau-jeu{display:grid;grid-template-columns:auto 12rem;align-items:center;gap:.2rem .9rem;text-align:left}.niveau-jeu b{font:800 1.25rem/1.2 Titre}
-.niveau-jeu>span:last-child{grid-column:1/-1;text-align:center;font-weight:550}.intro .cran i{background:var(--trait)}.intro .cran .on{background:var(--d)}
+.intro .cran i{background:var(--trait)}.intro .cran .on{background:var(--d)}
 .etude-jeu{background:var(--doux);border-radius:1.4rem;padding:.9rem 1.4rem 1rem;max-width:36rem;text-wrap:pretty}
 .etude-jeu h2{font-size:1.15rem;margin-bottom:.25rem;letter-spacing:-.01em}.etude-jeu .refs{display:flex;flex-wrap:wrap;justify-content:center;gap:.1rem 1.1rem;margin-top:.4rem}
 .souligne{padding:0;font-weight:750;text-decoration:underline;text-underline-offset:.2em}
@@ -249,9 +249,12 @@ a{color:inherit;font-weight:650;text-underline-offset:.2em}
 
 /* techniques */
 .p-tech{background:#cfe0ff}
-.intro.avant{grid-template-columns:1fr 1fr;align-items:center;gap:1.2rem 3rem;max-width:64rem}
-.intro.avant>div{display:grid;justify-items:center;gap:1rem}
-.carte-tech{background:#fff3cf;border-radius:1.4rem;padding:1.1rem 1.4rem;width:100%;max-width:36rem;text-align:center;text-wrap:pretty}
+.intro.avant{gap:.8rem;width:100%}.intro.avant .geante{width:4.7rem;margin:0}
+.aide-tech{display:grid;justify-items:center;gap:.7rem;width:100%}
+.ampoule{display:grid;place-items:center;width:3.2rem;height:3.2rem;border-radius:50%;background:#fff3cf;color:var(--encre);transition:transform .25s var(--ease),background .2s}
+.ampoule .ico{width:1.7rem;height:1.7rem}
+.ampoule:hover,.ampoule[aria-expanded=true]{background:var(--jaune)}.ampoule:active{transform:scale(.94)}
+.carte-tech{background:#fff3cf;border-radius:1.4rem;padding:.8rem 1.4rem;width:100%;max-width:36rem;text-align:center;text-wrap:pretty}
 .carte-tech h2{font-size:1.4rem;margin:.1rem 0 .5rem}.entete .rond-btn{flex:none}
 .ex-tech{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.2rem .7rem;margin:.6rem 0;font-weight:600}
 .ex-tech .ico{flex:none}.etude .ex-tech{justify-content:flex-start}
@@ -260,7 +263,6 @@ a{color:inherit;font-weight:650;text-underline-offset:.2em}
 .indice p{background:#fff3cf;border-radius:1rem;padding:.6rem 1.1rem;font-weight:600;text-wrap:pretty}
 .indice .btn{min-height:2.5rem;padding:.35rem 1.2rem;font-size:.98rem}
 .nu.phare{background:#ffe08a}
-@media (max-width:860px){.intro.avant{grid-template-columns:1fr}}
 @media (max-width:560px){.entete{align-items:flex-start}.entete nav{flex-wrap:wrap}}
 
 /* le carnet, l’atelier, les chances, le bilan */

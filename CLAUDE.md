@@ -49,6 +49,7 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 - Un calcul raté au Sprint est gardé dans `S.rates` et revient jusqu'à trois réussites espacées.
 - L'atelier de calcul enseigne les techniques de `TOURS` : trois ouvertes au niveau 1, puis une par niveau (`TECH_JEU.atelier`). Dans la partie mélangée, une technique qui marche aussi ne doit jamais servir de leurre (`marche`). Si `gen` ne produit que des calculs où une autre technique convient aussi, `calculPour` n'en trouve aucun de valable : vérifier chaque ajout.
 - Bilan du mois tous les 28 jours : ne pas en faire un jeu, ne pas afficher les corrections, garder la difficulté fixe, sinon les bilans ne se comparent plus.
+- Écran d'avant-jeu : il doit rester léger. La technique est cachée derrière l'ampoule (`ampoule`) et prend la place de l'étude quand on l'ouvre ; elle s'ouvre seule si le joueur vient de la page Techniques. Hors atelier, une technique jamais ouverte n'est pas comptée (`noterTech`). `j.techVue` : ouverte avant le message du jour.
 - Un indice plafonne la réponse à 60 points (`AVEC_INDICE`).
 - Technique acquise après 3 parties à 80 points ou plus (`ACQUISE`).
 - `BUDGET` limite la durée de Et ensuite ?, de La matrice et des Chances ; Les voisins a sa propre limite de temps.

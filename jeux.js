@@ -819,9 +819,9 @@ function unMessage(j, n) {
     q: [plus && q('Quel est le code du cadenas ?', c, () => voisin(c)), q('Où est la clé ?', li, () => pioche(lieux)), { ...q('Où va le train ?', vi, () => pioche(v)), cle: true }, q('À quelle heure part-il ?', train, heure),
       plus && q('Sur quel quai ?', quai, () => String(rnd(1, 9))), max && q('Dans quelle voiture ?', voit, () => String(rnd(1, 18))), max && q('Quel est ton siège ?', siege, () => String(rnd(11, 98))), plus && q('Qui faut-il appeler ?', nom, () => pioche(PRENOMS.flat()))].filter(Boolean) };
 }
-async function memoriserMessage(p, msg, t) {
+async function memoriserMessage(p, msg, t, surVue) {
   const n = msg.n || 1;
-  if (t) { p.consigne('Avant de lire le message'); vider(p.zone, carteTech(t, 'rappel')); await p.continuer('Voir le message'); }
+  if (t) { p.consigne('Avant de lire le message'); vider(p.zone, h('div', { class: 'intro avant' }, h('p', { class: 'regle' }, 'Tu auras moins d’une minute pour le retenir. On te le redemandera à la fin de la séance.'), ampoule(t, 'rappel', false, surVue))); await p.continuer('Voir le message'); }
   p.manches(0); p.consigne('Retiens ce message. On te le redemandera à la toute fin.');
   vider(p.zone, h('div', { class: 'message' }, h('h2', {}, msg.titre), msg.liste ? h('ul', {}, msg.liste.map(x => h('li', {}, x))) : msg.lignes.map(l => h('p', {}, l))), msg.garde && h('p', { class: 'info' }, 'Celui-ci reviendra dans une semaine, puis dans un mois.'));
   await p.observer((n < 4 ? 30 : n < 9 ? 45 : n < 12 ? 40 : 30) * 1000, 'C’est retenu');

@@ -1,5 +1,5 @@
 'use strict';
-/* Les techniques : enseignées avant de jouer, choisies selon le niveau et les erreurs,
+/* Les techniques : proposées avant de jouer derrière l'ampoule, choisies selon le niveau et les erreurs,
    puis appliquées à l'exercice en cours dans les indices et les corrections. */
 
 Object.assign(REF, {
@@ -91,9 +91,11 @@ function choisirTech(id) {
   if (vise && l.includes(vise)) return vise;
   return l.find(t => !S.tech?.[t]?.n) || [...l].sort((a, b) => Math.min(ACQUISE, suivi(a).ok) - Math.min(ACQUISE, suivi(b).ok) || suivi(a).n - suivi(b).n)[0];
 }
-/* r.tech : la technique qui aurait évité le plus d'erreurs, quand le jeu sait le dire. */
-function noterTech(id, t, r) {
-  const s = suivi(t); s.n++; if (r.score >= 80) s.ok++;
+/* r.tech : la technique qui aurait évité le plus d'erreurs, quand le jeu sait le dire.
+   vue : une technique jamais ouverte ne compte pas, sinon elle serait acquise sans avoir été lue. */
+const connueTech = t => !!S.tech?.[t]?.n;
+function noterTech(id, t, r, vue) {
+  if (vue || connueTech(t)) { const s = suivi(t); s.n++; if (r.score >= 80) s.ok++; }
   const c = S.conseil ||= {}; delete c[id];
   if (r.tech && r.score < 95 && TECH_JEU[id].some(([x]) => x === r.tech)) c[id] = r.tech;
   sauver();
@@ -106,11 +108,19 @@ const carteTech = (t, id) => {
   const T = TECH[t], titre = S.conseil?.[id] === t ? 'Pour corriger tes erreurs' : S.tech?.[t]?.n ? 'Ta technique' : 'Nouvelle technique';
   return h('section', { class: 'carte-tech', 'aria-label': titre }, h('h2', {}, `${titre} : ${T.nom[0].toLowerCase()}${T.nom.slice(1)}`), h('p', {}, T.geste), exempleTech(T), sourceTech(T));
 };
+/* L'ampoule : la technique reste cachée tant qu'on ne la demande pas, puis prend la place de `sinon` (l'étude). */
+function ampoule(t, id, ouverte, surVue, sinon) {
+  const carte = carteTech(t, id), b = h('button', { class: 'ampoule', 'aria-label': 'Voir une technique', title: 'Voir une technique', onclick: () => { son.clic(); montrer(carte.hidden); } }, icone('ampoule'));
+  const montrer = v => { carte.hidden = !v; if (sinon) sinon.hidden = v; b.setAttribute('aria-expanded', String(v)); if (v) surVue(); };
+  montrer(!!ouverte);
+  return h('div', { class: 'aide-tech' }, b, carte, sinon);
+}
 /* Après la partie : ce qu'il faut retravailler, ou comment réutiliser la technique dans la vie. */
 function conseilTech(id, t) {
   const v = S.conseil?.[id];
   if (v && v !== t) return h('p', { class: 'astuce' }, h('b', {}, `La prochaine fois : ${TECH[v].nom.toLowerCase()}. `), TECH[v].geste);
-  return h('p', { class: 'astuce' }, h('b', {}, `${TECH[t].nom}${S.tech[t].ok >= ACQUISE ? ', technique acquise' : ''}. `), v ? TECH[t].geste : `À réutiliser aujourd’hui : ${TECH[t].vie}`);
+  if (!v && !connueTech(t)) return null;
+  return h('p', { class: 'astuce' }, h('b', {}, `${TECH[t].nom}${S.tech?.[t]?.ok >= ACQUISE ? ', technique acquise' : ''}. `), v ? TECH[t].geste : `À réutiliser aujourd’hui : ${TECH[t].vie}`);
 }
 
 /* ---------- indices des jeux de logique ----------
@@ -157,7 +167,7 @@ function techniques() {
   const jeuDe = t => ['memo', 'atelier', ...Object.keys(TECH_JEU)].find(id => id !== 'rappel' && TECH_JEU[id].some(([x]) => x === t));
   const acquises = Object.keys(TECH).filter(t => S.tech?.[t]?.ok >= ACQUISE).length;
   ecran('p-tech', entete('tech'), h('main', { class: 'science' }, h('h1', {}, 'Tes techniques'),
-    h('p', { class: 'chapo' }, 'L’atelier du jour t’en apprend une à fond. Les autres jeux t’en montrent une avant chaque partie, choisie selon ton niveau et tes erreurs. Trois parties à 80 points ou plus, et elle est acquise.'),
+    h('p', { class: 'chapo' }, 'L’atelier du jour t’en apprend une à fond. Avant les autres jeux, l’ampoule t’en montre une, choisie selon ton niveau et tes erreurs. Une fois lue, trois parties à 80 points ou plus, et elle est acquise.'),
     h('p', { class: 'chapo' }, h('b', {}, `${acquises} acquise${acquises > 1 ? 's' : ''} sur ${Object.keys(TECH).length}`)),
     Object.entries(DOMAINES).map(([d, [nom, coul, forme]]) => h('section', {}, h('h2', {}, nom), h('div', { class: 'etudes' }, Object.keys(TECH).filter(t => TECH[t].d === d).map(t => {
       const T = TECH[t], id = jeuDe(t), ok = S.tech?.[t]?.ok >= ACQUISE;

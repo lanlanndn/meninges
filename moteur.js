@@ -131,6 +131,7 @@ const ICONES = {
   muet: '<path d="M4 9.500v5h4l5 4v-13l-5 4zM17 9.500l5 5M22 9.500l-5 5"/>',
   efface: '<path d="M9 5h11v14H9l-6-7zM12 9.500l5 5M17 9.500l-5 5"/>',
   fleche: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  ampoule: '<path d="M9 18h6M10 21.500h4M8.500 14.500a6.500 6.500 0 1 1 7 0c-.6.5-.9 1.300-1 3.500h-5c-.1-2.200-.4-3-1-3.500z"/>',
   annuler: '<path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10H8"/>',
 };
 const icone = n => { const s = h('span', { class: 'ico', 'aria-hidden': 'true' }); s.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${ICONES[n]}</svg>`; return s; };
