@@ -149,6 +149,15 @@ class Partie {
   attendre(ms) { return new Promise(r => setTimeout(() => this.vivante && r(), ms)); }
   /* Promesse résolue par le joueur, ignorée si la partie est quittée. */
   joueur(f) { return new Promise(r => f(v => { if (this.vivante) { this.touches = null; r(v); } })); }
+  /* Tirage sans répétition dans une même partie. cles(x) liste ce qui ne doit pas revenir, du plus important
+     au moins important : quand le choix manque, on renonce d'abord aux dernières clés. */
+  inedit(fab, cles) {
+    const vus = this.vus ||= new Set();
+    for (let k = 0; ; k++) {
+      const x = fab(), c = cles(x), n = c.length - Math.floor(k / 60);
+      if (n < 1 || c.slice(0, n).every(y => !vus.has(y))) { c.forEach(y => vus.add(y)); return x; }
+    }
+  }
   consigne(t) { this.consigneEl.textContent = fr(t); }
   /* Barre de temps en haut de la feuille. */
   jauger(ms) { this.jaugeEl.innerHTML = '<i></i>'; this.jaugeEl.className = 'jauge active'; this.jaugeEl.firstChild.style.animationDuration = ms + 'ms'; }

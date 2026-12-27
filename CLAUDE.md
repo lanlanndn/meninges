@@ -50,6 +50,10 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 - L'atelier de calcul enseigne les techniques de `TOURS` : trois ouvertes au niveau 1, puis une par niveau (`TECH_JEU.atelier`). Dans la partie mélangée, une technique qui marche aussi ne doit jamais servir de leurre (`marche`). Si `gen` ne produit que des calculs où une autre technique convient aussi, `calculPour` n'en trouve aucun de valable : vérifier chaque ajout.
 - Bilan du mois tous les 28 jours : ne pas en faire un jeu, ne pas afficher les corrections, garder la difficulté fixe, sinon les bilans ne se comparent plus.
 - Écran d'avant-jeu : il doit rester léger. La technique est cachée derrière l'ampoule (`ampoule`) et prend la place de l'étude quand on l'ouvre ; elle s'ouvre seule si le joueur vient de la page Techniques. Hors atelier, une technique jamais ouverte n'est pas comptée (`noterTech`). `j.techVue` : ouverte avant le message du jour.
+- Jamais de répétition dans une même partie : tout tirage passe par `p.inedit(fab, cles)`, où `cles` liste ce qui ne doit pas revenir (énoncé, réponse, puis règle). Exceptions voulues : les calculs ratés du Sprint et les mots ratés du Carnet.
+- L'atelier de calcul : les quatre questions de choix portent sur la technique du jour et trois autres, connues d'abord, puis ouvertes à ce niveau. Au tout début, celle du jour revient deux fois, jamais d'affilée.
+- La matrice : les réponses viennent de `GRILLES_REP`, où chaque valeur est aussi fréquente que les autres. Des leurres fabriqués en changeant un détail de la bonne case la rendaient devinable (98 % au niveau 15 sans lire la grille).
+- Et ensuite ? : deux suites croisées demandent sept nombres montrés, sinon deux réponses se défendent. Les motifs de gommettes sont montrés deux fois en entier.
 - Un indice plafonne la réponse à 60 points (`AVEC_INDICE`).
 - Technique acquise après 3 parties à 80 points ou plus (`ACQUISE`).
 - `BUDGET` limite la durée de Et ensuite ?, de La matrice et des Chances ; Les voisins a sa propre limite de temps.
@@ -101,6 +105,7 @@ Il n'y a pas de tests dans ce dossier. Après une modification :
 - si une liste de mots change, vérifier avec `memeReponse` qu'aucun mot n'est pris pour un autre ;
 - si `MEMO` change, vérifier que chaque question a au moins trois réponses distinctes, dont la bonne ;
 - si `TOURS` change, tirer quelques milliers de calculs par technique et contrôler résultat, étapes et leurres ;
+- si un jeu change, simuler plusieurs centaines de parties en remplaçant les méthodes de `Partie` (réponses lues dans `p.solution`) et vérifier : aucune répétition, bonne réponse toujours proposée, une seule réponse défendable, bonne réponse non devinable à partir des seuls choix ;
 - refaire le compte de la durée si un jeu ou un écran s'allonge. Avant l'atelier du jour : 6 à 8 minutes en moyenne avec un joueur simulé, environ 10 au pire (vieux message à revoir, Le palais ou Le carnet, Coup d'œil, Et ensuite ?, beaucoup d'erreurs). L'atelier seul : environ 1 min 45 en moyenne et 3 min 25 au plus, lecture lente non comptée. La séance complète n'a pas été remesurée depuis : à faire, il n'y a plus de marge.
 
 **Toujours tester dans un profil de navigateur séparé.** Un onglet de test accéléré, resté ouvert, a déjà fait croire que Le chemin et Aller-retour étaient cassés.
