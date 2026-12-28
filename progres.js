@@ -84,6 +84,13 @@ function tendance(pts, unite = 'points') {
   return d > 0 ? `En hausse de ${d} ${unite} sur la période.` : d < 0 ? `En baisse de ${-d} ${unite} sur la période. Ça arrive, surtout en montant de niveau.` : 'Stable sur la période.';
 }
 
+/* Copie de la progression dans un fichier, rappelée à l'accueil après dix séances sans copie. */
+function exporter() {
+  S.exporte = cleJour(); sauver();
+  const u = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })); h('a', { href: u, download: `meninges-${cleJour()}.json` }).click(); setTimeout(() => URL.revokeObjectURL(u), 5000);
+}
+const exportUtile = () => Object.entries(S.jours).filter(([c, j]) => j.fini && c > (S.exporte || '')).length >= 10;
+
 function progres() {
   const auj = cleJour(), H = historique(), premiers = [...S.hist.map(x => x.j), ...Object.keys(S.jours).filter(c => S.jours[c].fini)].sort();
   const debut = periode ? decale(auj, 1 - periode) : [premiers[0] || auj, decale(auj, -6)].sort()[0], dans = c => c >= debut && c <= auj;
@@ -123,10 +130,9 @@ function progres() {
       const b = JSON.parse(await e.target.files[0].text());
       if (b.version !== 1 || typeof b.jours !== 'object' || typeof b.niveaux !== 'object' || !Array.isArray(b.hist)) throw 0;
       if (S.hist.length && !confirm('Remplacer la progression actuelle par celle du fichier ?')) return;
-      S = adapter(b); sauver(); progres();
+      S = adapter(b); sauver(true); progres();
     } catch (x) { msg.textContent = 'Ce fichier n’est pas une sauvegarde de Méninges. Choisis un fichier « meninges-….json ».'; }
   } });
-  const exporter = () => { const u = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })); h('a', { href: u, download: `meninges-${cleJour()}.json` }).click(); setTimeout(() => URL.revokeObjectURL(u), 5000); };
 
   const lignes = [...new Set([...V.map(x => x.j), ...finis.map(([c]) => c).filter(dans)])].sort().reverse(), a = (id, c) => { const l = S.hist.filter(x => x.id === id && x.j === c); return l.length ? Math.round(moy(l.map(x => x.s))) : '–'; };
   ecran('p-progres', entete('progres'), h('main', { class: 'progres' }, h('h1', {}, 'Progrès'),

@@ -72,8 +72,8 @@ ul,ol{list-style:none;padding:0}
 .p-jeu{background:var(--fond)}
 .p-jeu #app{min-height:100dvh;display:grid;grid-template-rows:auto 1fr;padding:0 clamp(.5rem,3vw,2.5rem) clamp(.5rem,2vw,1.8rem)}
 .barre-jeu{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:.8rem 0;color:#fff;font-weight:700}
-.etape{justify-self:end}
-.pions{display:flex;gap:.4rem}.pions i{width:1rem;height:1rem;border-radius:50%;border:2.5px solid #fff}
+.etape{justify-self:end;white-space:nowrap}
+.pions{display:flex;justify-content:center;gap:.4rem;min-width:0}.pions i{flex:0 1 1rem;aspect-ratio:1;align-self:center;border-radius:50%;border:2.5px solid #fff}
 .pions .ok{background:#fff}.pions .moyen{background:linear-gradient(90deg,#fff 50%,transparent 50%)}.pions .non{background:var(--encre);border-color:#fff}
 .feuille{position:relative;overflow:hidden;background:#fff;border-radius:2rem;padding:clamp(1.4rem,3.6vh,2.6rem) clamp(.8rem,3vw,2.5rem) 1.6rem;display:grid;grid-template-rows:auto 1fr;gap:1rem;width:100%;max-width:70rem;margin:auto;height:100%;min-width:0}
 .consigne{font-size:clamp(1.35rem,2.6vw,2rem);text-align:center;max-width:52ch;margin:0 auto}
@@ -237,7 +237,7 @@ a{color:inherit;font-weight:650;text-underline-offset:.2em}
   .tete,.multiples,.etudes{grid-template-columns:1fr}.chiffre{padding:0}
 }
 @media (max-width:560px){
-  .clavier{grid-template-columns:repeat(4,3.6rem)}.choixs.mots{grid-template-columns:1fr 1fr}.carte-g{padding:.9rem .6rem .5rem}.exemple .gom{width:2.8rem}.long{display:none}.mot-jeux{display:inline-block}.mot-jeux::first-letter{text-transform:uppercase}
+  .clavier{grid-template-columns:repeat(4,3.6rem)}.choixs.mots{grid-template-columns:1fr 1fr}.carte-g{padding:.9rem .6rem .5rem}.exemple .gom{width:2.8rem}.lien .long{display:none}.mot-jeux{display:inline-block}.mot-jeux::first-letter{text-transform:uppercase}
   .segments button{padding:.3rem .7rem;font-size:.95rem}
   .entete{padding:.7rem .6rem;gap:.3rem}.entete nav{flex-wrap:nowrap;gap:0}.lien{padding:.5rem .6rem;font-size:.92rem;white-space:nowrap}.jour .gom{height:auto;width:96%}
   .feuille{border-radius:1.4rem}.gom.geante{width:7rem}
@@ -292,3 +292,18 @@ a{color:inherit;font-weight:650;text-underline-offset:.2em}
 .groupe .etiq{font-size:1rem;padding:.4rem 1rem}
 @media (max-width:860px){.besoins>div{padding:.4rem 1rem 1.2rem}.groupe{grid-template-columns:1fr;gap:.2rem}.groupe h3{line-height:1.6}}
 @media (max-width:560px){.faits.deux{grid-template-columns:1fr;gap:.25rem}.faits.deux li{padding:.3rem .8rem;font-size:1.02rem}}
+
+/* pause : un fond opaque cache le jeu, on ne mémorise pas pendant l'arrêt */
+.pause{margin:auto;border:0;border-radius:2rem;padding:2rem clamp(1.2rem,5vw,2.6rem);width:min(30rem,calc(100vw - 2rem));background:#fff;color:var(--encre);text-align:center}
+.pause[open]{display:grid;gap:1rem}.pause::backdrop{background:#17163b}
+.en-pause .jauge i{animation-play-state:paused}
+
+/* téléphone : tous les pions tiennent, et Les voisins se lit presque sans faire défiler */
+@media (max-width:560px){
+  .barre-jeu{grid-template-columns:auto minmax(0,1fr) auto;gap:.7rem}.pions{gap:.2rem}.pions i{border-width:2px}
+  .indices,.indices.long{font-size:.98rem;line-height:1.3;gap:0}.indices button{padding:.2rem .3rem}
+  .toit{height:1rem}.mur{padding:.3rem;gap:.3rem}.rue{gap:.35rem}.num{width:1.4rem;line-height:1.4rem;font-size:.9rem}.logis{min-height:2.5rem;font-size:.88rem}
+  .rue~.sac{gap:.35rem}.rue~.sac .etiq{min-height:2.5rem;padding:.25rem .8rem;font-size:.98rem}.rue~.info{font-size:.95rem;line-height:1.3;min-height:0}
+  .logis.plein{font-size:.78rem;letter-spacing:-.02em}
+  .galerie{gap:.8rem .6rem}.galerie figure{width:6.1rem}.galerie b{font-size:1.05rem}.galerie figcaption{font-size:.95rem}
+}

@@ -25,6 +25,7 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 | `bilan.js` | Bilan du mois : trois épreuves absentes des jeux, sans correction affichée |
 | `ecrans.js` | Accueil, plateau, séance, bilans, jeux libres, page Science ; lance `accueil()` |
 | `installer.js`, `sw.js`, `manifest.webmanifest` | Installation en application et jeu hors ligne (en ligne seulement, sans effet en `file://`) |
+| `tests/` | Tests automatiques et joueur simulé ; jamais chargés par le jeu |
 | `style.css` | Tous les styles ; polices locales `titre.woff2` et `texte.woff2` |
 
 ## Les 15 jeux
@@ -35,6 +36,12 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 - Logique : Et ensuite ?, La matrice, Les voisins, Les chances (probabilités en nombres de cas).
 
 ## Règles du jeu
+
+### Pause et navigation
+
+- Quand le jeu passe en arrière-plan pendant une partie, `mettreEnPause` arrête le temps et cache l'écran, pour qu'une pause n'aide pas à mémoriser.
+- La croix et le bouton Retour demandent confirmation si `p.engagee`. Hors partie, Retour ramène à l'accueil.
+- Les mots du bilan (`MOTS_BILAN`) ne servent nulle part ailleurs dans le jeu.
 
 ### Séance et message du jour
 
@@ -48,6 +55,8 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 - Niveaux de 1 à 15 par jeu, à virgule (`niveauFin`), réglés pour viser 85 % de réussite (`CIBLE`) : `pasNiveau` = (score − 85) / 10, entre −2 et +1,2. Montée rapide (`elan`) : la 2e puis la 3e partie d'affilée à 90 points ou plus comptent ×2 puis ×2,5, au plus +3 niveaux par partie. `nuance(id)` tire le niveau de chaque énigme entre les deux entiers voisins. `S.hist` enregistre le niveau réellement joué, `durci` compris.
 - Difficulté pendant la partie (`rythme`) dans Et ensuite ?, La matrice, Les chances et Les voisins (niveaux 1 à 3 seulement, une seule énigme ensuite) : à partir de deux réussites d'affilée, chaque réussite durcit la question suivante, une erreur l'allège. Appeler `ry.niveau()` une fois par question, `ry.noter(score)` après, et renvoyer `durci: ry.durci()` : `noter` en tient compte, pour ne pas punir des questions plus dures.
 - Un indice plafonne la réponse à 60 points (`AVEC_INDICE`).
+- Les voisins : deux énigmes jusqu'au niveau 6 (du niveau 4 au niveau 6, la seconde seulement si la première a pris moins de 70 secondes). Le temps nuance la note : 100 points jusqu'à la moitié du temps, puis jusqu'à 80 (`pointsVoisins`). Avec une seule énigme, le jeu renvoie `poids: .6` : le niveau bouge moins et sans `elan`.
+- Le jongleur : la part de calculs justes multiplie la note (40 % des points au niveau du hasard, plein tarif dès 90 %).
 - `BUDGET` limite la durée de Et ensuite ?, de La matrice et des Chances ; Les voisins a sa propre limite de temps.
 - Bilan du mois tous les 28 jours : ne pas en faire un jeu, ne pas afficher les corrections, garder la difficulté fixe, sinon les bilans ne se comparent plus.
 
@@ -56,6 +65,8 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 - Jamais de répétition dans une même partie : tout tirage passe par `p.inedit(fab, cles)`, où `cles` liste ce qui ne doit pas revenir (énoncé, réponse, puis règle). Exceptions voulues : les calculs ratés du Sprint et les mots ratés du Carnet. Un tirage direct avec `rnd` ou `pioche` dans une boucle de questions est presque toujours une erreur.
 - Rappel écrit d'abord (`rappelLibre`), puis quatre choix pour la moitié des points : message, Le palais, prénoms, atelier de mémoire. `memeReponse` tolère accents, articles et une faute, mais reste strict sur les nombres : deux mots d'une même liste ne doivent pas se ressembler à une ou deux lettres près, ni partager un mot utile (« vers l'est » et « vers l'ouest » étaient confondus à cause de « vers »).
 - La matrice : les réponses viennent de `GRILLES_REP`, où chaque valeur est aussi fréquente que les autres. Des leurres fabriqués en changeant un détail de la bonne case la rendaient devinable (98 % au niveau 15 sans lire la grille).
+- Et ensuite ? : les leurres viennent de `autour`, qui tire au sort le rang de la bonne réponse parmi les quatre choix. Des leurres toujours plus grands la rendaient devinable (57 % au lieu de 25 %).
+- Les chances : les quatre réponses forment un carré, deux numérateurs et deux totaux. Avant, la bonne était presque toujours la seule dont le total manquait dans l'énoncé (84 %).
 - Et ensuite ? : deux suites croisées demandent sept nombres montrés, sinon deux réponses se défendent. Les motifs de gommettes sont montrés deux fois en entier.
 - `expliquer` : dans les jeux de logique, le joueur formule la règle avant de la lire. Jamais de points. Ne pas l'ajouter à L'atelier de calcul : la méta-analyse sur les exemples résolus y trouve un effet négatif.
 - Un calcul raté au Sprint est gardé dans `S.rates` et revient jusqu'à trois réussites espacées.
@@ -74,19 +85,16 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 
 ## À améliorer
 
-Constats de l'audit du 27/12/2026, pas encore traités :
-
-- Le jongleur : en répondant au hasard aux calculs, on garde environ 85 points si on retient les lettres.
-- Les voisins : à partir du niveau 4, une seule énigme décide de toute la note, sans ajustement possible.
 - Les chances : entre deux paliers (niveaux 4 à 7, 8 à 11, 12 à 15), la difficulté ne change presque pas.
-- Durée réelle de la séance à remesurer, à partir de `j.duree`.
+- Les voisins : à partir du niveau 7, une seule énigme fait encore toute la note (environ 73 points en moyenne pour un joueur simulé stable, 66 avant les changements du 28/12/2026).
+- Durée réelle de la séance à comparer aux durées simulées, à partir de `j.duree`.
 
 ## Ajouter un jeu
 
 1. Écrire `async jouer(p, niveau, technique)`, qui renvoie `{ score, detail, m, tech, durci }`. `m` est la mesure brute suivie dans Progrès, `tech` la technique qui aurait évité les erreurs ; `durci` l'écart de difficulté si le jeu s'ajuste en cours de partie (`rythme`) ; les trois sont facultatifs.
 2. L'ajouter à `JEUX`, `SCIENCE`, `TECH_JEU` et `programme()`, et corriger le nombre de jeux sur la page Science.
 3. Tirer chaque question avec `p.inedit`.
-4. Passer par `p.attendre`, `p.joueur`, `p.choix`, etc. : ils s'arrêtent quand on quitte la partie.
+4. Passer par `p.attendre`, `p.joueur`, `p.choix`, etc. : ils s'arrêtent quand on quitte la partie. Pour chronométrer, `p.minuteur(ms, f)` et `horloge()`, jamais `setTimeout` ni `Date.now()` : sinon la pause ne les arrête pas.
 5. Mettre la bonne réponse dans `p.solution`, pour les tests automatiques.
 6. Vérifier que chaque énigme a une seule bonne réponse, aux 15 niveaux, et qu'elle ne se devine pas en comparant seulement les choix.
 
@@ -104,6 +112,8 @@ Constats de l'audit du 27/12/2026, pas encore traités :
 ## Sauvegarde
 
 - `localStorage`, clé `meninges.v1`, objet `S`, écrit par `sauver()`.
+- Plusieurs onglets : `sauver()` n'écrase jamais ce qu'un autre onglet a écrit, il relit (`reprendre`), et la partie en cours ici s'arrête. `sauver(true)` force, pour l'import seulement.
+- `S.exporte` : date de la dernière copie dans un fichier, rappelée à l'accueil après dix séances. Peut manquer.
 - La progression des joueurs est réelle : tout changement de format passe par une migration dans `adapter()`, sans perdre `jours` ni `hist`.
 - Les champs ajoutés plus tard (`S.tech`, `S.conseil`) peuvent manquer : toujours prévoir leur absence.
 - `S.archives` (messages gardés), `S.garde` (date du dernier), `S.rates` (calculs ratés), `S.bilans` : absents dans les anciennes sauvegardes.
@@ -122,16 +132,17 @@ Constats de l'audit du 27/12/2026, pas encore traités :
 
 ## Tester
 
-Il n'y a pas de tests dans ce dossier. Après une modification :
+Avant chaque publication : `node tests/tester.mjs` (Node 22 et un navigateur Chromium, rien à installer, moins d’une minute). Il contrôle la syntaxe, les noms globaux en double, `sw.js`, les réponses devinables, les listes de mots, les 15 jeux aux niveaux 1, 8 et 15 sur ordinateur et téléphone (erreurs, débordements, texte caché), des séances entières et leur durée, les onglets, le bouton Retour et la pause. `tests/joueur.js` est le joueur simulé : un jeu qui utilise `p.joueur` directement doit y être ajouté (`agir`).
 
-- `node --check` sur chaque fichier `.js`, et aucun nom global déclaré dans deux fichiers : `node --check` ne le voit pas, mais le jeu ne démarre plus ;
-- jouer les jeux touchés dans un navigateur, aux niveaux 1, 8 et 15, sans erreur dans la console ;
-- aucun débordement en 1366 × 768, ni horizontal en 375 px de large ;
-- si une liste de mots change, vérifier avec `memeReponse` qu'aucun mot n'est pris pour un autre ;
+Un seul navigateur à la fois : six lancés ensemble ont saturé la mémoire du PC.
+
+À vérifier en plus, à la main :
+
+- regarder les écrans touchés, en 1366 × 768 et en 375 px de large ;
 - si `unMessage` change, contrôler les modèles à tous les niveaux : quatre choix distincts, chaque réponse présente dans le texte ;
 - si `MEMO` change, vérifier que chaque question a au moins trois réponses distinctes, dont la bonne ;
 - si `TOURS` change, tirer quelques milliers de calculs par technique et contrôler résultat, étapes et leurres ;
 - si un jeu change, simuler plusieurs centaines de parties en remplaçant les méthodes de `Partie` (réponses lues dans `p.solution`) et vérifier : aucune répétition, bonne réponse toujours proposée, une seule réponse défendable, bonne réponse non devinable à partir des seuls choix ;
-- refaire le compte de la durée si un jeu ou un écran s'allonge. Avant l'atelier du jour : 6 à 8 minutes en moyenne avec un joueur simulé, environ 10 au pire (vieux message à revoir, Le palais ou Le carnet, Coup d'œil, Et ensuite ?, beaucoup d'erreurs). L'atelier seul : environ 1 min 45 en moyenne et 3 min 25 au plus, lecture lente non comptée. La séance complète n'a pas été remesurée depuis : à faire, il n'y a plus de marge.
+- la durée, si un jeu ou un écran s'allonge. Simulée le 28/12/2026 : 7 minutes en moyenne avec un joueur moyen, 8 avec un joueur lent, moins de 10 au plus.
 
 **Toujours tester dans un profil de navigateur séparé.** Un onglet de test accéléré, resté ouvert, a déjà fait croire que Le chemin et Aller-retour étaient cassés.

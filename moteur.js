@@ -52,8 +52,18 @@ function adapter(b) {
 }
 let S = VIDE();
 let stockageOK = true;
-try { const b = JSON.parse(localStorage.getItem(CLE)); if (b && b.version === 1) S = adapter(b); } catch (e) { stockageOK = false; }
-function sauver() { try { localStorage.setItem(CLE, JSON.stringify(S)); } catch (e) { stockageOK = false; } }
+/* dernierBrut : ce que cet onglet a lu ou écrit en dernier. S'il a changé, un autre onglet a joué entre-temps :
+   on relit sa progression (reprendre, dans ecrans.js) au lieu de l'écraser. force : import d'un fichier. */
+let dernierBrut = null;
+function charger() {
+  try { dernierBrut = localStorage.getItem(CLE); const b = JSON.parse(dernierBrut); S = b && b.version === 1 ? adapter(b) : VIDE(); } catch (e) { stockageOK = false; }
+}
+const autreOngletAEcrit = () => { try { const t = localStorage.getItem(CLE); return t !== null && t !== dernierBrut; } catch (e) { return false; } };
+function sauver(force) {
+  if (force !== true && autreOngletAEcrit()) return reprendre();
+  try { const t = JSON.stringify(S); localStorage.setItem(CLE, t); dernierBrut = t; } catch (e) { stockageOK = false; }
+}
+charger();
 /* Difficulté adaptative, réglée pour viser environ 85 % de réussite. Le niveau est un nombre à virgule :
    il monte au-dessus de 85 points, descend en dessous, d'autant plus que le résultat s'en éloigne. */
 const NIVEAU_MAX = 15, CIBLE = 85;
@@ -81,9 +91,10 @@ function rythme(id, saut = 1, des = 2) {
   };
 }
 let dernierPas = 0;
-function noter(id, score, m, durci = 0) {
+/* poids : moins de 1 quand la note repose sur une seule question. C'est trop peu pour bouger beaucoup, ni pour accélérer. */
+function noter(id, score, m, durci = 0, poids = 1) {
   const fin = niveauFin(id), avant = niveau(id);
-  S.niveaux[id] = Math.round(borne(fin + borne(pasNiveau(score) * elan(id, score) + durci, -2, PAS_MAX), 1, NIVEAU_MAX) * 100) / 100; dernierPas = S.niveaux[id] - fin;
+  S.niveaux[id] = Math.round(borne(fin + borne(pasNiveau(score) * (poids < 1 ? poids : elan(id, score)) + durci, -2, PAS_MAX), 1, NIVEAU_MAX) * 100) / 100; dernierPas = S.niveaux[id] - fin;
   S.hist.push({ j: cleJour(), id, s: score, n: Math.round((fin + durci) * 10) / 10, ...(m == null ? {} : { m }) });
   if (S.hist.length > 12000) S.hist.splice(0, S.hist.length - 12000);
   sauver();
@@ -155,16 +166,29 @@ const ICONES = {
 const icone = n => { const s = h('span', { class: 'ico', 'aria-hidden': 'true' }); s.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${ICONES[n]}</svg>`; return s; };
 const annonce = t => { document.getElementById('annonce').textContent = t; };
 
+/* ---------- temps de jeu : il s'arrête pendant une pause ---------- */
+let tempsPause = 0, debutPause = 0;
+const horloge = () => (debutPause || Date.now()) - tempsPause;
+
 /* ---------- contexte d'une partie ----------
    Quitter = tuer le contexte : les attentes ne se résolvent plus, le jeu s'arrête net. */
 class Partie {
   constructor(zone, consigne, pions, jauge) {
-    Object.assign(this, { zone, consigneEl: consigne, pionsEl: pions, jaugeEl: jauge, vivante: true, touches: null });
-    this.ecoute = e => { if (this.vivante && this.touches && !e.ctrlKey && !e.metaKey && !e.altKey) this.touches(e); };
+    Object.assign(this, { zone, consigneEl: consigne, pionsEl: pions, jaugeEl: jauge, vivante: true, engagee: true, touches: null, minuteurs: new Set() });
+    this.ecoute = e => { if (this.vivante && !debutPause && this.touches && !e.ctrlKey && !e.metaKey && !e.altKey) this.touches(e); };
     document.addEventListener('keydown', this.ecoute);
   }
-  tuer() { this.vivante = false; this.touches = null; document.removeEventListener('keydown', this.ecoute); }
-  attendre(ms) { return new Promise(r => setTimeout(() => this.vivante && r(), ms)); }
+  tuer() { this.vivante = false; this.touches = null; document.removeEventListener('keydown', this.ecoute); this.minuteurs.forEach(m => clearTimeout(m.id)); this.minuteurs.clear(); }
+  /* Tout ce qui est chronométré passe par ici : jamais setTimeout ni Date.now() dans un jeu, sinon la pause ne les arrête pas.
+     Renvoie de quoi annuler. engagee : la quitter ferait perdre quelque chose, on demande donc confirmation. */
+  minuteur(ms, f) {
+    const m = { reste: ms, f }; this.minuteurs.add(m); if (!debutPause) this.armer(m);
+    return () => { clearTimeout(m.id); this.minuteurs.delete(m); };
+  }
+  armer(m) { m.t = Date.now(); m.id = setTimeout(() => { this.minuteurs.delete(m); if (this.vivante) m.f(); }, m.reste); }
+  pauser() { if (debutPause) return; debutPause = Date.now(); this.minuteurs.forEach(m => { clearTimeout(m.id); m.reste = Math.max(0, m.reste - (debutPause - m.t)); }); }
+  relancer() { if (!debutPause) return; tempsPause += Date.now() - debutPause; debutPause = 0; if (this.vivante) this.minuteurs.forEach(m => this.armer(m)); }
+  attendre(ms) { return new Promise(r => this.minuteur(ms, r)); }
   /* Promesse résolue par le joueur, ignorée si la partie est quittée. */
   joueur(f) { return new Promise(r => f(v => { if (this.vivante) { this.touches = null; r(v); } })); }
   /* Tirage sans répétition dans une même partie. cles(x) liste ce qui ne doit pas revenir, du plus important
@@ -187,9 +211,9 @@ class Partie {
   observer(ms, bouton) {
     return this.joueur(fini => {
       let clos = false;
-      const stop = () => { if (clos) return; clos = true; clearTimeout(t); this.jaugeEl.className = 'jauge'; b?.remove(); fini(); };
+      const stop = () => { if (clos) return; clos = true; annuler(); this.jaugeEl.className = 'jauge'; b?.remove(); fini(); };
       this.jauger(ms);
-      const t = setTimeout(stop, ms);
+      const annuler = this.minuteur(ms, stop);
       let b = null;
       if (bouton) { b = h('button', { class: 'btn', onclick: stop }, bouton); this.zone.append(b); }
     });

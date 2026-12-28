@@ -1,7 +1,8 @@
 'use strict';
 /* Le bilan du mois : trois épreuves qu'aucun jeu n'entraîne, toujours de la même difficulté.
    Pas de correction affichée, pour ne pas transformer la mesure en entraînement. */
-const MOTS_BILAN = 'tambour,cerise,wagon,plume,volcan,ruban,cloche,tunnel,moustache,balai,igloo,perle,canard,tracteur,coussin,falaise,boussole,noisette,rideau,fusée,cactus,marteau,vague,citron,statue,grenier,cravate,phare,tortue,peigne,bougie,ravin,violon,brouette,savon,flèche,mouton,cabane,guitare,tapis,melon,barrière,plage,moulin,bracelet,scooter,champignon,valise,horloge,pinceau,hibou,lavande,casserole,échelle,parfum,wagonnet,cerf,trompette,oreiller,glacier,ficelle,pirate,tabouret,jumelles,prairie,bocal,araignée,couronne,camion,dentelle,requin,fontaine'.split(',').filter(x => x !== 'wagonnet');
+/* Aucun de ces mots ne sert dans les jeux ni les messages : tests/tester.mjs le vérifie. */
+const MOTS_BILAN = 'wagon,plume,volcan,ruban,tunnel,moustache,perle,canard,tracteur,falaise,noisette,vague,grenier,cravate,peigne,ravin,flèche,mouton,cabane,guitare,barrière,bracelet,scooter,champignon,lavande,parfum,cerf,glacier,ficelle,pirate,tabouret,jumelles,prairie,bocal,camion,dentelle,orchestre,trottoir,chapiteau,tremplin,éventail,tulipe,barque,médaille,panier,abricot,tonneau,grelot,manège,écureuil,carafe,microscope,épouvantail,fougère,cornichon,mammouth,donjon,savane,sifflet,bretelle,lampadaire,toboggan,quille,banjo,comète,verger,cascade,harpe,écluse,truelle,obélisque'.split(',');
 const BILAN = { memoire: ['Mémoire', '#2f55e0', 12, 'mots retrouvés'], calcul: ['Calcul', '#d23a26', 8, 'problèmes justes'], logique: ['Logique', '#0b7f48', 8, 'raisonnements justes'] };
 const DELAI_BILAN = 28;
 const bilanDans = () => { const d = S.bilans?.at(-1); return d ? Math.max(0, DELAI_BILAN - numeroJour(cleJour()) + numeroJour(d.j)) : 0; };
@@ -31,7 +32,7 @@ const SYLLOGISMES = [
 async function passerBilan() {
   const deja = new Set((S.bilans || []).slice(-3).flatMap(b => b.mots || [])), mots = tirer(MOTS_BILAN.filter(x => !deja.has(x)), 12), p = plateau(C.violet, accueil, 'Bilan');
   p.consigne('Le bilan du mois');
-  vider(p.zone, h('p', { class: 'regle' }, 'Trois épreuves que tu n’entraînes dans aucun jeu, en cinq minutes environ. Installe-toi au calme. Le jeu ne te dira pas si tu as juste : c’est une mesure, pas un exercice.')); await p.continuer('Commencer');
+  vider(p.zone, h('p', { class: 'regle' }, 'Trois épreuves que tu n’entraînes dans aucun jeu, en sept minutes environ. Installe-toi au calme. Le jeu ne te dira pas si tu as juste : c’est une mesure, pas un exercice.')); await p.continuer('Commencer');
   /* Les mots d'abord, leur rappel à la fin : les deux autres épreuves servent de délai. */
   p.consigne('Retiens ces 12 mots. Tu les rediras à la fin.'); vider(p.zone); await p.attendre(1800);
   for (const m of mots) { vider(p.zone, h('div', { class: 'gros calcul' }, m)); p.solution = null; await p.attendre(2300); vider(p.zone); await p.attendre(300); }
@@ -40,8 +41,8 @@ async function passerBilan() {
   let calcul = 0; p.manches(8);
   for (const f of melange(PROBLEMES)) {
     const [t, r] = f(); p.consigne('De tête, sans rien poser.'); vider(p.zone, h('p', { class: 'probleme' }, t)); p.solution = String(r); p.jauger(40000);
-    let sonne; const fin = new Promise(ok => { sonne = setTimeout(() => p.vivante && ok(null), 40000); });
-    const v = await Promise.race([p.saisir(5), fin]); clearTimeout(sonne); p.touches = null; p.jaugeEl.className = 'jauge';
+    let annuler; const fin = new Promise(ok => { annuler = p.minuteur(40000, () => ok(null)); });
+    const v = await Promise.race([p.saisir(5), fin]); annuler(); p.touches = null; p.jaugeEl.className = 'jauge';
     if (v !== null && +v === r) calcul++; p.pionsEl.children[p.n++].className = 'vu';
   }
 
@@ -57,7 +58,7 @@ async function passerBilan() {
   p.manches(0); p.consigne('Quels étaient les 12 mots du début ? Dans l’ordre que tu veux.');
   const trouves = await citer(p, mots, 16);
   const b = { j: cleJour(), memoire: trouves.length, calcul, logique, mots }, avant = S.bilans?.at(-1);
-  (S.bilans ||= []).push(b); sauver(); son.fin();
+  (S.bilans ||= []).push(b); sauver(); son.fin(); p.engagee = false;
   p.consigne(avant ? 'Bilan terminé' : 'Ton point de départ est posé');
   vider(p.zone, h('ul', { class: 'res-bilan' }, Object.entries(BILAN).map(([k, [nom, coul, max, quoi]]) => h('li', { style: `--d:${coul}` }, h('span', {}, nom), h('b', {}, `${b[k]} sur ${max}`), h('small', {}, avant ? `${quoi}, contre ${avant[k]} la dernière fois` : quoi)))),
     h('p', { class: 'regle' }, avant ? 'Un écart d’une ou deux réponses peut venir du hasard. Regarde plutôt la tendance sur trois ou quatre bilans.' : 'Reviens dans quatre semaines : tu verras si tes progrès dépassent les jeux.'));

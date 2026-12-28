@@ -49,11 +49,43 @@ function entete(actif) {
   maj();
   return h('header', { class: 'entete' }, h('nav', { 'aria-label': 'Navigation' }, lien('jour', 'Aujourd’hui', accueil), lien('jeux', [h('span', { class: 'long' }, 'Tous les '), h('span', { class: 'mot-jeux' }, 'jeux')], tousLesJeux), lien('tech', 'Techniques', techniques), lien('progres', 'Progrès', progres), lien('science', 'Science', science)), bSon);
 }
+/* Le bouton Retour du téléphone ramène à l'accueil au lieu de quitter le jeu : tout autre écran pose un repère dans l'historique. */
+const poserRepere = () => { try { if (!history.state?.meninges) history.pushState({ meninges: 1 }, ''); } catch (e) { /* sans historique : le jeu marche quand même */ } };
 function ecran(cls, ...c) {
-  partie?.tuer(); partie = null;
+  partie?.tuer(); fermerPause(); partie = null;
+  if (cls !== 'p-jour') poserRepere();
   document.body.className = cls; document.body.style.removeProperty('--fond');
   vider(app, ...c); scrollTo(0, 0);
 }
+
+/* ---------- pause, retour et autres onglets ---------- */
+let boitePause = null, autreOnglet = false, repriseProche = false, jourAffiche = '';
+function fermerPause() { if (!boitePause) return; const b = boitePause; boitePause = null; document.body.classList.remove('en-pause'); b.close(); b.remove(); partie?.relancer(); }
+/* Arrête le temps et cache le jeu : pas question de profiter d'une pause pour mémoriser. */
+function mettreEnPause(titre, texte) {
+  const p = partie; if (!p?.engagee || boitePause) return;
+  p.pauser(); document.body.classList.add('en-pause');
+  boitePause = h('dialog', { class: 'pause', 'aria-labelledby': 'titre-pause', oncancel: e => { e.preventDefault(); fermerPause(); } }, h('h2', { id: 'titre-pause' }, titre), h('p', {}, texte),
+    h('div', { class: 'barre' }, h('button', { class: 'btn', onclick: fermerPause }, 'Continuer la partie'), h('button', { class: 'btn doux', onclick: () => p.quitter() }, 'Quitter')));
+  document.body.append(boitePause); boitePause.showModal();
+}
+const demanderQuitter = () => mettreEnPause('Quitter la partie ?', 'Elle ne comptera pas, et tu pourras la recommencer.');
+/* Un autre onglet a enregistré : on prend sa progression, puis on redessine. */
+function reprendre() {
+  if (repriseProche) return; repriseProche = true;
+  setTimeout(() => {
+    repriseProche = false; autreOnglet = !!partie?.engagee; charger();
+    (partie ? accueil : { 'p-jeux': tousLesJeux, 'p-tech': techniques, 'p-progres': progres, 'p-science': science }[document.body.className] || accueil)();
+  });
+}
+const nouveauJour = () => { if (document.body.className === 'p-jour' && jourAffiche !== cleJour()) accueil(); };
+addEventListener('storage', e => { if (e.key === CLE && autreOngletAEcrit()) reprendre(); });
+addEventListener('popstate', () => { if (partie?.engagee) { poserRepere(); demanderQuitter(); } else if (document.body.className !== 'p-jour') accueil(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) mettreEnPause('En pause', 'Le temps est arrêté. Reprends quand tu veux.');
+  else if (autreOngletAEcrit()) reprendre(); else nouveauJour();
+});
+setInterval(nouveauJour, 60000);
 
 /* ---------- accueil ---------- */
 function calendrier() {
@@ -68,6 +100,7 @@ function calendrier() {
     h('div', { class: 'mois' }, ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => h('span', { class: 'js', 'aria-hidden': 'true' }, x)), cases));
 }
 function accueil() {
+  const coupee = autreOnglet; autreOnglet = false; jourAffiche = cleJour();
   const [, j] = jourCourant(), n = serie(), et = etapes(j), reste = et.length - j.etape;
   const etat = j.fini ? `Séance terminée${j.duree ? ` en ${minutes(j.duree)}` : ''} : ${j.total} points sur 100. Reviens demain pour la prochaine gommette.`
     : j.etape ? `Il te reste ${reste} étape${reste > 1 ? 's' : ''} pour coller la gommette du jour.`
@@ -78,7 +111,9 @@ function accueil() {
       h('button', { class: 'btn grand', onclick: () => j.fini ? tousLesJeux() : seance() }, j.fini ? 'Jouer encore' : j.etape ? 'Reprendre la séance' : 'Commencer la séance', icone('fleche')),
       h('p', { class: 'etat' }, etat),
       n > 0 && h('p', { class: 'serie' }, h('b', {}, String(n)), n > 1 ? ' jours d’affilée' : ' jour d’affilée'),
-      bilanDans() === 0 && h('button', { class: 'souligne', onclick: passerBilan }, S.bilans?.length ? 'Passer le bilan du mois, 5 minutes' : 'Mesurer ton point de départ, 5 minutes'),
+      bilanDans() === 0 && h('button', { class: 'souligne', onclick: passerBilan }, S.bilans?.length ? 'Passer le bilan du mois, 7 minutes' : 'Mesurer ton point de départ, 7 minutes'),
+      bilanDans() > 0 && exportUtile() && h('button', { class: 'souligne', onclick: () => { exporter(); accueil(); } }, 'Garder une copie de ta progression'),
+      coupee && h('p', { class: 'alerte' }, 'Méninges a servi dans un autre onglet : la partie en cours ici a été arrêtée.'),
       !stockageOK && h('p', { class: 'alerte' }, 'Ton navigateur bloque la sauvegarde : la progression sera perdue à la fermeture.')),
     calendrier(),
     h('section', { class: 'programme', 'aria-labelledby': 'protocole' },
@@ -93,9 +128,10 @@ function accueil() {
 function plateau(couleur, quitter, etapeTxt) {
   ecran('p-jeu'); document.body.style.setProperty('--fond', couleur);
   const consigne = h('h1', { class: 'consigne' }), pions = h('div', { class: 'pions', 'aria-hidden': 'true' }), jauge = h('div', { class: 'jauge', 'aria-hidden': 'true' }), zone = h('div', { class: 'zone' });
-  vider(app, h('header', { class: 'barre-jeu' }, h('button', { class: 'rond-btn', 'aria-label': 'Quitter', onclick: quitter }, icone('fermer')), pions, h('span', { class: 'etape' }, etapeTxt || '')),
+  vider(app, h('header', { class: 'barre-jeu' }, h('button', { class: 'rond-btn', 'aria-label': 'Quitter', onclick: () => partie.engagee ? demanderQuitter() : quitter() }, icone('fermer')), pions, h('span', { class: 'etape' }, etapeTxt || '')),
     h('main', { class: 'feuille' }, jauge, consigne, zone));
-  return partie = new Partie(zone, consigne, pions, jauge);
+  partie = new Partie(zone, consigne, pions, jauge); partie.quitter = quitter;
+  return partie;
 }
 const etiquetteNiveau = id => `Niveau ${niveau(id)} sur ${NIVEAU_MAX}`;
 const crans = id => h('span', { class: 'cran', role: 'img', 'aria-label': etiquetteNiveau(id) }, Array.from({ length: NIVEAU_MAX }, (_, i) => { const x = niveauFin(id) - i; return h('i', { class: x >= 1 ? 'on' : '', style: x > 0 && x < 1 ? `background:linear-gradient(90deg,var(--d) ${x * 100}%,transparent 0) var(--creux,#dfe2f0)` : null }); }));
@@ -107,15 +143,15 @@ const jaugePreuve = n => h('span', { class: 'preuve' }, h('span', { class: 'cran
 const etudeJeu = id => h('aside', { class: 'etude-jeu', 'aria-label': 'La science derrière ce jeu' }, h('h2', {}, SCIENCE[id].nom), h('p', {}, SCIENCE[id].court), h('p', { class: 'refs' }, jaugePreuve(SCIENCE[id].n), h('span', {}, liensRef(SCIENCE[id].refs.slice(0, 1)))));
 async function lancer(id, quitter, etapeTxt, voulue) {
   const J = JEUX[id], coul = DOMAINES[J.d][1];
-  let p = plateau(coul, quitter, etapeTxt);
+  const p = plateau(coul, quitter, etapeTxt); p.engagee = false;
   const t = voulue || (estAtelier(id) ? choisirAtelier(id) : choisirTech(id)), b = estAtelier(id) && besoinDe(t);
   let vue = !!b;
   p.consigne(b ? b.nom : J.nom);
   vider(p.zone, h('div', { class: 'intro avant', style: `--d:${coul}` }, gommette(J.f, J.c, 'geante'), h('p', { class: 'regle' }, b ? b.cas : J.regle), niveauJeu(id), ampoule(t, id, voulue && !b, () => { vue = true; }, etudeJeu(id))));
   await p.continuer(b ? 'Apprendre la technique' : 'Jouer');
-  vider(p.zone);
+  vider(p.zone); p.engagee = true;
   const r = await J.jouer(p, niveau(id), t);
-  const delta = noter(id, r.score, r.m, r.durci), pas = dernierPas; noterTech(id, t, r, vue); if (b) noterAtelier(t, r.score);
+  const delta = noter(id, r.score, r.m, r.durci, r.poids), pas = dernierPas; noterTech(id, t, r, vue); if (b) noterAtelier(t, r.score);
   return { ...r, delta, pas, p, t };
 }
 const mention = s => s >= 90 ? 'Magistral' : s >= 70 ? 'Bien joué' : s >= 45 ? 'Pas mal' : 'Ça va venir';
@@ -130,7 +166,7 @@ function motNiveau(id, r) {
 }
 function bilanJeu(p, id, r) {
   const J = JEUX[id] || { f: 'etoile', c: C.jaune };
-  p.manches(0); p.consigne(mention(r.score)); son.colle();
+  p.engagee = false; p.manches(0); p.consigne(mention(r.score)); son.colle();
   vider(p.zone, h('div', { class: 'intro' }, h('div', { class: 'collage' }, empreinte(J.f, 'geante'), gommette(J.f, J.c, 'geante colle')),
     h('p', { class: 'points' }, h('b', {}, String(r.score)), ' points sur 100'), h('p', { class: 'info' }, r.detail),
     motNiveau(id, r),
@@ -144,7 +180,7 @@ async function seance() {
   while (j.etape < et.length) {
     const id = et[j.etape], txt = `Étape ${j.etape + 1} sur ${et.length}`;
     /* Temps passé, pauses oubliées exclues : une étape compte quatre minutes au plus. */
-    let t0 = Date.now(); const compter = () => { const t = Date.now(); j.duree = (j.duree || 0) + Math.min(t - t0, 240000); t0 = t; };
+    let t0 = horloge(); const compter = () => { const t = horloge(); j.duree = (j.duree || 0) + Math.min(t - t0, 240000); t0 = t; };
     if (id === 'hier') {
       const p = plateau(C.violet, accueil, txt), r = await rappelerAncien(p, j.hier, j.ancien ? 2 : 3); p.tuer();
       S.hist.push({ j: c, id: 'hier', s: r.score, n: 1 });
@@ -172,6 +208,8 @@ async function seance() {
 }
 function bilanJour(c, j) {
   const f = FORME_JOUR(c), n = serie(); son.fin();
+  /* Demande au navigateur de ne pas effacer la progression quand il manque de place. */
+  try { navigator.storage?.persist?.().catch(() => {}); } catch (e) { /* refusé ou absent */ }
   ecran('p-bilan', h('main', { class: 'bilan' },
     h('div', { class: 'collage' }, empreinte(f, 'enorme'), gommette(f, null, 'enorme colle')),
     h('div', {}, h('h1', {}, `${j.total} points`), h('p', { class: 'chapo' }, `Gommette collée${j.duree ? ` en ${minutes(j.duree)}` : ''}. ${n > 1 ? `${n} jours d’affilée, continue !` : 'Première d’une longue série ?'}`),
