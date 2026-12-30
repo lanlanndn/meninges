@@ -42,8 +42,11 @@ async function citer(p, liste, essais) {
   return trouves;
 }
 
+/* Temps passé à jouer depuis `debut` : formuler une règle prend le temps qu'il faut, sans raccourcir la partie. */
+const tempsJoue = (p, debut) => horloge() - debut - (p.explique || 0);
 /* --- expliquer la règle avec ses mots, puis comparer --- */
 async function expliquer(p, question, regle) {
+  const t0 = horloge();
   const zone = h('form', { class: 'explique', onsubmit: e => e.preventDefault() }), champ = h('textarea', { class: 'phrase', rows: '1', maxlength: '240', 'aria-label': question });
   p.zone.append(zone); p.solution = null;
   const dit = await p.joueur(ok => {
@@ -52,7 +55,7 @@ async function expliquer(p, question, regle) {
     champ.focus({ preventScroll: true });
   });
   vider(zone, dit && h('p', {}, h('b', {}, 'Toi : '), dit), h('p', {}, h('b', {}, 'La règle : '), regle));
-  await p.continuer(dit ? 'J’ai comparé' : 'Continuer'); zone.remove();
+  await p.continuer(dit ? 'J’ai comparé' : 'Continuer'); zone.remove(); p.explique = (p.explique || 0) + horloge() - t0;
 }
 
 /* ================= MÉMOIRE ================= */
@@ -355,35 +358,36 @@ async function jeuJongleur(p, n) {
 function uneSuite(n) {
   const L = 5, suite = (f, l = L) => Array.from({ length: l + 1 }, (_, i) => f(i));
   /* Deux suites croisées : sept nombres montrés, il en faut trois de chaque pour que la règle soit sûre. */
-  const facile = [
+  /* De la plus simple à la plus difficile. Chaque niveau en ouvre une plus dure ou en ferme une plus facile. */
+  const regles = [
     () => { const a = rnd(1, 20), d = rnd(2, 5 + n); return [suite(i => a + d * i), `On ajoute ${d} à chaque fois.`, 'ecarts']; },
     () => { const d = rnd(2, 5 + n), a = d * 6 + rnd(1, 20); return [suite(i => a - d * i), `On retire ${d} à chaque fois.`, 'ecarts']; },
     () => { const a = rnd(1, 5); return [suite(i => a * 2 ** i), 'On double à chaque fois.', 'facteur']; },
-    () => { const a = rnd(1, 12), d = rnd(1, 3); return [suite(i => a + d * i * (i + 1) / 2), `L’écart grandit de ${d} à chaque pas.`, 'ecarts']; }];
-  const moyen = [
+    () => { const a = rnd(1, 12), d = rnd(1, 3); return [suite(i => a + d * i * (i + 1) / 2), `L’écart grandit de ${d} à chaque pas.`, 'ecarts']; },
     () => { const a = rnd(2, 20), x = rnd(4, 9), y = rnd(1, 3); return [suite(i => a + Math.ceil(i / 2) * x - Math.floor(i / 2) * y), `On ajoute ${x}, puis on retire ${y}, en alternance.`, 'ecarts']; },
-    () => { const s = [rnd(1, 5), rnd(2, 7)]; while (s.length <= L) s.push(s.at(-1) + s.at(-2)); return [s, 'Chaque nombre est la somme des deux précédents.', 'somme']; },
     () => { const a = rnd(1, 5), c = rnd(0, 4); return [suite(i => (i + a) ** 2 + c), c ? `Ce sont des carrés auxquels on ajoute ${c}.` : 'Ce sont des carrés : 1, 4, 9, 16…', 'ecarts']; },
-    () => { const a = rnd(1, 9), b = rnd(20, 40), d = rnd(2, 5), e = rnd(2, 4); return [suite(i => i % 2 ? b - e * (i - 1) / 2 : a + d * i / 2, 7), `Deux suites se croisent : l’une fait +${d}, l’autre −${e}.`, 'croise']; }];
-  const dur = [
-    () => { const c = pioche([1, 2, 3, -1]); const s = [rnd(2, 5)]; while (s.length <= L) s.push(s.at(-1) * 2 + c); return [s, `On double, puis on ${c > 0 ? 'ajoute' : 'retire'} ${Math.abs(c)}.`, 'facteur']; },
+    () => { const s = [rnd(1, 5), rnd(2, 7)]; while (s.length <= L) s.push(s.at(-1) + s.at(-2)); return [s, 'Chaque nombre est la somme des deux précédents.', 'somme']; },
     () => { const a = rnd(1, 3); return [suite(i => (i + a) * (i + a + 1)), 'Chaque nombre est un produit de deux entiers qui se suivent : 2×3, 3×4, 4×5…', 'ecarts']; },
+    () => { const a = rnd(1, 9), b = rnd(20, 40), d = rnd(2, 5), e = rnd(2, 4); return [suite(i => i % 2 ? b - e * (i - 1) / 2 : a + d * i / 2, 7), `Deux suites se croisent : l’une fait +${d}, l’autre −${e}.`, 'croise']; },
+    () => { const c = pioche([1, 2, 3, -1]); const s = [rnd(2, 5)]; while (s.length <= L) s.push(s.at(-1) * 2 + c); return [s, `On double, puis on ${c > 0 ? 'ajoute' : 'retire'} ${Math.abs(c)}.`, 'facteur']; },
+    () => { const a = rnd(2, 15), d = rnd(1, 4); return [suite(i => a + d * (2 ** i - 1)), 'L’écart entre deux nombres double à chaque pas.', 'ecarts']; },
     () => { const s = [rnd(2, 5)], c = rnd(1, 4); for (let i = 0; i < L; i++) s.push(i % 2 ? s.at(-1) + c : s.at(-1) * 2); return [s, `On double, puis on ajoute ${c}, en alternance.`, 'facteur']; },
-    () => { /* 1 1 2 4 7 donnerait 11 ou 13 : départs exclus. */ const s = pioche([[1, 1, 3], [1, 1, 4], [1, 2, 2], [1, 2, 4], [1, 3, 2], [1, 3, 3], [2, 1, 3], [2, 1, 4]]).slice(); while (s.length <= L) s.push(s.at(-1) + s.at(-2) + s.at(-3)); return [s, 'Chaque nombre est la somme des trois précédents.', 'somme3']; }];
-  const expert = [
+    () => { /* 1 1 2 4 7 donnerait 11 ou 13 : départs exclus. */ const s = pioche([[1, 1, 3], [1, 1, 4], [1, 2, 2], [1, 2, 4], [1, 3, 2], [1, 3, 3], [2, 1, 3], [2, 1, 4]]).slice(); while (s.length <= L) s.push(s.at(-1) + s.at(-2) + s.at(-3)); return [s, 'Chaque nombre est la somme des trois précédents.', 'somme3']; },
     () => { const c = rnd(1, 3), s = [rnd(2, 4)]; while (s.length <= L) s.push(s.at(-1) * 3 - c); return [s, `On triple, puis on retire ${c}.`, 'facteur']; },
     () => { const a = rnd(1, 3), c = rnd(0, 5); return [suite(i => (i + a) ** 3 + c), c ? `Ce sont des cubes auxquels on ajoute ${c}.` : 'Ce sont des cubes : 1, 8, 27, 64…', 'cubes']; },
-    () => { const a = rnd(2, 15), d = rnd(1, 4); return [suite(i => a + d * (2 ** i - 1)), 'L’écart entre deux nombres double à chaque pas.', 'ecarts']; },
     () => { const a = rnd(1, 5), b = rnd(2, 4), d = rnd(3, 9); return [suite(i => i % 2 ? b * 2 ** ((i - 1) / 2) : a + d * i / 2, 7), `Deux suites se croisent : l’une fait +${d}, l’autre double.`, 'croise']; },
     () => { const s = [rnd(1, 4)]; for (let i = 1; i <= L; i++) s.push(s.at(-1) * 2 + i); return [s, 'On double, puis on ajoute 1, puis 2, puis 3, et ainsi de suite.', 'facteur']; }];
-  return pioche(n > 10 ? [...dur, ...expert] : n > 5 ? [...moyen, ...dur] : n > 3 ? [...facile.slice(2), ...moyen] : facile.slice(0, n + 1))();
+  const [de, a] = [[0, 2], [0, 3], [0, 4], [2, 6], [2, 8], [3, 9], [4, 10], [5, 11], [6, 12], [7, 13], [8, 14], [9, 15], [10, 16], [11, 17], [12, 17]][n - 1];
+  return pioche(regles.slice(de, a))();
 }
 /* Suites de gommettes : un motif de formes et un motif de couleurs se superposent. On en montre toujours deux tours au moins. */
 const MOTIFS = [['abc', 'aab', 'abb'], ['abcd', 'aabb', 'abac', 'abca'], ['abcde', 'aabbc', 'abcba']];
 function suiteFormes(n) {
-  const mf = pioche(MOTIFS[n < 4 ? 0 : n < 11 ? 1 : 2]), mc = n < 2 ? 'a' : n < 4 ? 'ab' : pioche(MOTIFS[0]), a = tirer(NOMS_FORMES, n < 4 ? 3 : n < 11 ? 4 : 5), c = tirer([C.rouge, C.bleu, C.jaune, C.vert, C.violet], n < 2 ? 1 : n < 4 ? 2 : 3), T = mf.length, L = 2 * T + rnd(0, n < 11 ? T - 2 : 0);
+  const mf = pioche(MOTIFS[n < 4 ? 0 : n < 11 ? 1 : 2]), mc = n < 2 ? 'a' : n < 4 ? 'ab' : pioche(MOTIFS[n < 13 ? 0 : 1].filter(m => !m.includes('d'))), a = tirer(NOMS_FORMES, n < 4 ? 3 : n < 11 ? 4 : 5), c = tirer([C.rouge, C.bleu, C.jaune, C.vert, C.violet], n < 2 ? 1 : n < 4 ? 2 : 3), T = mf.length, L = 2 * T + rnd(0, n < 11 ? T - 2 : 0);
   const de = (t, m, i) => t[m.charCodeAt(i % m.length) - 97], s = Array.from({ length: L + 1 }, (_, i) => ({ f: de(a, mf, i), c: de(c, mc, i) })), bon = s[L];
-  const autres = melange(a.flatMap(f => c.map(k => ({ f, c: k })))).filter(x => x.f !== bon.f || x.c !== bon.c).slice(0, 3);
+  /* Deux formes et deux couleurs vues dans la suite, croisées : suivre une seule des deux ne suffit pas, et rien ne s'élimine d'office. */
+  const vus = k => [...new Set(s.slice(0, L).map(x => x[k]))].filter(x => x !== bon[k]), f2 = pioche(vus('f'));
+  const autres = n < 2 ? a.filter(f => f !== bon.f).map(f => ({ f, c: bon.c })) : (c2 => [{ f: bon.f, c: c2 }, { f: f2, c: bon.c }, { f: f2, c: c2 }])(pioche(vus('c')));
   return { montre: s.slice(0, L), bon, motif: mf + mc, options: melange([bon, ...autres]), regle: `Le motif des formes compte ${T} gommettes, puis recommence.${mc.length > 1 ? ` Celui des couleurs en compte ${mc.length}.` : ''}` };
 }
 /* Suites de lettres, comme dans l'entraînement au raisonnement de l'étude ACTIVE. */
@@ -397,7 +401,7 @@ function suiteLettres(n) {
       [i => a + Math.ceil(i / 2) * (d + 1) - Math.floor(i / 2) * e, `On avance de ${d + 1}, puis on recule de ${e}, en alternance.`],
       [i => i % 2 ? b - e * (i - 1) / 2 : a + d * i / 2, `Deux suites se croisent : l’une avance de ${d}, l’autre recule de ${e}.`],
       [i => a + i * (i + 1) / 2, 'Le saut grandit d’une lettre à chaque fois.']][t];
-    const s = Array.from({ length: (t === 3 ? 7 : L) + 1 }, (_, i) => f(i)); if (s.some(x => x < 0 || x > 25)) continue;
+    const s = Array.from({ length: (t === 3 ? 7 : t === 4 ? 5 : L) + 1 }, (_, i) => f(i)); if (s.some(x => x < 0 || x > 25)) continue;
     const bon = s.pop(), o = new Set([bon]); for (const x of autour(bon, [1, 2, 3, 4], y => y >= 0 && y <= 25)) o.add(x);
     return { cle: t === 3 ? 'croise' : 'rangs', s: s.map(x => A[x]), bon: A[bon], o: melange([...o]).map(x => A[x]), regle };
   }
@@ -419,7 +423,7 @@ function choixSuite(s, bon) {
 const famille = t => t.replace(/\d+/g, '#').replace(/ auxquels.*| : 1.*/, '');
 async function jeuSuite(p, n) {
   const scores = [], rates = [], debut = horloge(); let ratee = false; p.manches(6); const ry = rythme('suite');
-  for (let m = 0; m < 6 && (m < 3 || horloge() - debut < BUDGET); m++) {
+  for (let m = 0; m < 6 && (m < 3 || tempsJoue(p, debut) < BUDGET); m++) {
     p.consigne('Qu’est-ce qui vient ensuite ?'); const k = ry.niveau();
     let bon, r, regle, cle, serie, att;
     if (m % 3 === 1) {
@@ -475,17 +479,17 @@ function matrice(n) {
   return { g, bon, o, indice: `Suis seulement ${{ f: 'la forme', c: 'la couleur', k: 'le nombre', b: 'le fond' }[cible]} : ${REGLES[R[cible]][0]}. Barre les réponses qui cassent cette règle.`, regle: act.map(a => `${NOM[a]} : ${REGLES[R[a]][0]}.`).join(' ') };
 }
 const caseMat = o => h('span', { class: 'cm n' + o.k, style: `background:${o.b}` }, Array.from({ length: o.k }, () => gommette(o.f, o.c)));
-/* Les jeux de réflexion s'arrêtent d'eux-mêmes au bout de deux minutes, pour tenir la séance sous les dix. */
-const BUDGET = 100000;
-const surTotal = (t, n) => `sur ${t.length}${t.length < n ? ', le temps est écoulé' : ''}`;
+/* Les jeux de réflexion s'arrêtent d'eux-mêmes, pour tenir la séance sous les dix minutes. Le temps passé à formuler une règle s'ajoute. */
+const BUDGET = 85000;
+const surTotal = (t, n) => `sur ${t.length}${t.length < n ? ', au bout du temps prévu' : ''}`;
 async function jeuMatrice(p, n) {
   const scores = [], debut = horloge(); let ratee = false; p.manches(5); const ry = rythme('matrice');
-  for (let m = 0; m < 5 && (m < 3 || horloge() - debut < BUDGET); m++) {
+  for (let m = 0; m < 5 && (m < 3 || tempsJoue(p, debut) < BUDGET); m++) {
     const k = ry.niveau(), { g, bon, o, regle, indice } = p.inedit(() => matrice(k), x => [x.bon.f + x.bon.c + x.bon.k + x.bon.b, x.regle, 'f' + x.bon.f]); p.solution = bon; p.consigne('Quelle case complète la grille ?');
     vider(p.zone, h('div', { class: 'mat' }, g.map((x, i) => i === 8 ? h('span', { class: 'cm trou' }, '?') : caseMat(x))));
     const att = p.choix(o, bon, caseMat, 'cases'), ind = proposerIndice(p, indice), r = await att, ok = r === bon, sc = !ok ? 0 : ind.vu ? AVEC_INDICE : 100;
     ind.fermer(); scores.push(sc); p.manche(sc); ry.noter(sc);
-    if (!ok) p.zone.querySelector('.mat').lastChild.replaceWith(caseMat(bon));
+    p.zone.querySelector('.mat').lastChild.replaceWith(caseMat(bon));
     if (!m || (!ok && !ratee)) { ok ? son.bon() : son.faux(); if (!ok) ratee = true; p.zone.querySelector('.choixs').remove(); await expliquer(p, ok ? 'Exact. Quelles règles as-tu suivies ?' : 'La bonne case est en place. Quelles règles suit-elle ?', regle); }
     else await p.verdict(ok, ok ? 'Exact !' : regle, ok ? 900 : 0);
   }
@@ -495,9 +499,12 @@ async function jeuMatrice(p, n) {
 const permutations = t => t.length < 2 ? [t] : t.flatMap((x, i) => permutations([...t.slice(0, i), ...t.slice(i + 1)]).map(r => [x, ...r]));
 const deNom = s => s.startsWith('le ') ? 'du ' + s.slice(3) : /^[AEIOUYÉÈH]/i.test(s) ? `d’${s}` : `de ${s}`;
 const maj1 = s => s[0].toUpperCase() + s.slice(1);
+/* Six lettres au plus, comme les prénoms à cinq maisons : plus long, c'est coupé sur téléphone. */
+const BETES = ['le chat', 'le chien', 'le lapin', 'le poney', 'le coq'];
 function enigme(n) {
-  const k = [3, 4, 4, 4, 5, 3, 4, 4, 4][n - 1] || 5, deux = n >= 6;
-  const noms = tirer(PRENOMS.flat(), k), betes = deux ? tirer(['le chat', 'le chien', 'le lapin', 'le perroquet', 'le hamster'], k) : [];
+  /* Nombre de possibilités au départ : 6, 24, 24, 36 (avec des animaux), 120, 120 (indices plus vagues), 576, puis 14 400 dès le niveau 10. */
+  const k = [3, 4, 4, 3, 5, 5, 4, 4, 4][n - 1] || 5, deux = n === 4 || n > 6, vague = n === 6 ? .3 : 1;
+  const noms = tirer(PRENOMS.flat().filter(x => k < 5 || x.length < 7), k), betes = deux ? tirer(BETES, k) : [];
   const pn = permutations(noms), pb = deux ? permutations(betes) : [[]];
   /* Un monde = position de chaque nom et de chaque animal. */
   const monde = (a, b) => { const o = {}; a.forEach((x, i) => { o[x] = i; }); b.forEach((x, i) => { o[x] = i; }); return o; };
@@ -507,17 +514,18 @@ function enigme(n) {
   for (const x of tous) {
     if (vrai[x] > 0 && vrai[x] < k - 1) ind.push([1, `${maj1(x)} n’habite pas à une extrémité.`, o => o[x] > 0 && o[x] < k - 1]);
     if (vrai[x] === 0 || vrai[x] === k - 1) ind.push([1, `${maj1(x)} habite à une extrémité.`, o => o[x] === 0 || o[x] === k - 1]);
-    if (n < 4) ind.push([.4, `${maj1(x)} habite la ${ord[vrai[x]]} maison.`, o => o[x] === vrai[x]]);
     const non = pioche([...Array(k).keys()].filter(i => i !== vrai[x])); ind.push([.8, `${maj1(x)} n’habite pas la ${ord[non]} maison.`, o => o[x] !== non]);
     for (const y of tous) if (x !== y) {
       const bx = betes.includes(x), by = betes.includes(y);
-      if (vrai[x] + 1 === vrai[y]) ind.push([2, `${maj1(x)} est juste à gauche ${deNom(y)}.`, o => o[x] + 1 === o[y]]);
-      if (vrai[x] > vrai[y] + 1) ind.push([2, `${maj1(x)} est plus à droite que ${y}, mais pas juste à côté.`, o => o[x] > o[y] + 1]);
+      if (vrai[x] + 1 === vrai[y]) ind.push([2 * vague, `${maj1(x)} est juste à gauche ${deNom(y)}.`, o => o[x] + 1 === o[y]]);
+      if (vrai[x] > vrai[y] + 1) ind.push([2 * vague, `${maj1(x)} est plus à droite que ${y}, mais pas juste à côté.`, o => o[x] > o[y] + 1]);
       if (x < y && Math.abs(vrai[x] - vrai[y]) === 1) ind.push([1.5, `${maj1(x)} et ${y} sont voisins immédiats.`, o => Math.abs(o[x] - o[y]) === 1]);
       if (bx && !by) ind.push(vrai[x] === vrai[y] ? [n > 11 ? .3 : 1.2, `${maj1(x)} vit chez ${y}.`, o => o[x] === o[y]] : [1, `${maj1(x)} ne vit pas chez ${y}.`, o => o[x] !== o[y]]);
     }
   }
   const pris = []; const tri = ind.map(i => [Math.random() * i[0], i]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
+  /* Pour débuter, un point de départ sûr : un habitant, et un seul, dont on donne la maison. */
+  if (n < 3) { const x = pioche(noms); tri.unshift([0, `${maj1(x)} habite la ${ord[vrai[x]]} maison.`, o => o[x] === vrai[x]]); }
   for (const i of tri) { if (mondes.length === 1) break; const r = mondes.filter(i[2]); if (r.length < mondes.length) { pris.push(i); mondes = r; } }
   /* On retire les indices superflus tant que la solution reste unique. */
   const complet = pn.flatMap(a => pb.map(b => monde(a, b)));
@@ -529,31 +537,34 @@ function enigme(n) {
    100 points jusqu'à la moitié du temps, puis de moins en moins, jusqu'à 80. */
 const pointsVoisins = part => Math.round(100 - 40 * borne(part - .5, 0, .5));
 const duree = s => s < 60 ? `${s} s` : `${Math.floor(s / 60)} min${s % 60 ? ' ' + String(s % 60).padStart(2, '0') : ''}`;
+/* Du niveau 4 au niveau 6 : temps de réflexion, en secondes, sous lequel une seconde énigme suit. */
+const SECONDE = 60;
 async function jeuVoisins(p, n) {
   const scores = [], N = n < 7 ? 2 : 1, ry = rythme('voisins', 1, 1), debut = horloge(); let trouves = 0, note = ''; p.manches(N);
   for (let m = 0; m < N; m++) {
     /* Deux énigmes jusqu'au niveau 6 : la seconde est un cran plus dure si la première est résolue du premier coup.
        Du niveau 4 au niveau 6, elle ne vient que si la première a été rapide, pour tenir la durée de la séance. */
-    const passe = (horloge() - debut) / 1000; if (m && n > 3 && passe > 70) break;
-    const nv = m ? Math.min(ry.niveau(), 6) : (ry.niveau(), n), limite = m && n > 3 ? Math.round(160 - passe) : nv < 4 ? 90 : nv < 7 ? 150 : nv < 10 ? 285 - nv * 15 : 310 - nv * 10;
+    const passe = tempsJoue(p, debut) / 1000; if (m && n > 3 && passe > SECONDE) break;
+    const nv = m ? Math.min(ry.niveau(), 6) : (ry.niveau(), n), limite = m && n > 3 ? Math.round(145 - passe) : nv < 4 ? 90 : nv < 7 ? 150 : nv < 10 ? 285 - nv * 15 : 310 - nv * 10;
     const { k, noms, betes, vrai, indices, cle, reste, total } = p.inedit(() => { let e; do e = enigme(nv); while (e.indices.length < 2); return e; }, e => [...e.noms, e.indices.map(t => e.noms.reduce((a, x) => a.replaceAll(x, '#'), t)).sort().join()]); p.solution = vrai;
     p.consigne(betes.length ? 'Place chaque habitant et son animal dans la bonne maison.' : 'Place chaque habitant dans la bonne maison.');
-    const rangs = betes.length ? [noms, betes] : [noms], place = rangs.map(() => Array(k).fill(null)); let main = null, essai = 0;
-    const rue = h('div', { class: 'rue', style: `--c:${k}` }), sac = h('div', { class: 'sac' }), msg = h('p', { class: 'info' }, `Choisis une étiquette, puis une maison. Tu as ${duree(limite)}.`);
+    const rangs = betes.length ? [noms, betes] : [noms], place = rangs.map(() => Array(k).fill(null)); let main = null, essai = 0, refuse = '';
+    const rue = h('div', { class: 'rue', style: `--c:${k}` }), sac = h('div', { class: 'sac' }), msg = h('p', { class: 'info' }, `Choisis une étiquette, puis une maison. Tu as 3 essais et ${duree(limite)}.${!m && N > 1 && n > 3 ? ` En moins de ${duree(SECONDE)}, une seconde énigme t’attend.` : ''}`);
     const bOK = h('button', { class: 'btn' }, 'Vérifier'), coul = [C.rouge, C.jaune, C.cyan, C.rose, C.violet];
-    vider(p.zone, h('ul', { class: 'indices' + (indices.length > 4 ? ' long' : '') }, indices.map(t => h('li', {}, h('button', { class: 'nu', 'aria-pressed': 'false', onclick: e => { const b = e.currentTarget; b.setAttribute('aria-pressed', String(b.classList.toggle('raye'))); } }, t)))), rue, sac, msg, bOK);
+    vider(p.zone, h('ul', { class: 'indices' + (indices.length > 4 ? ' long' : '') }, indices.map(t => h('li', {}, h('button', { class: 'nu', 'aria-pressed': 'false', onclick: e => { const b = e.currentTarget; b.setAttribute('aria-pressed', String(b.classList.toggle('raye'))); } }, t)))), rue, sac);
     const ind = proposerIndice(p, `Commence par l’indice surligné : à lui seul, il ne laisse que ${nf.format(reste)} possibilités sur ${nf.format(total)}.`, texte => { ind.fermer(); msg.textContent = texte; p.zone.querySelectorAll('.nu').forEach(b => { if (b.textContent === fr(cle)) b.classList.add('phare'); }); });
-    p.zone.append(h('div', { class: 'barre' }, bOK, ind.boite));
+    const bas = h('div', { class: 'bas' }, msg, h('div', { class: 'barre' }, bOK, ind.boite)); p.zone.append(bas);
     const dessine = () => {
       vider(rue, Array.from({ length: k }, (_, i) => h('div', { class: 'maison', style: `--m:${coul[i]}` }, h('div', { class: 'toit' }), h('div', { class: 'mur' }, h('span', { class: 'num' }, String(i + 1)),
         rangs.map((r, j) => h('button', { class: 'logis' + (place[j][i] ? ' plein' : ''), 'aria-label': `Maison ${i + 1}, ${j ? 'animal' : 'habitant'} : ${place[j][i] || 'vide'}`, onclick: () => {
           const la = place[j][i]; son.clic();
           if (main && r.includes(main)) { place[j][i] = main; main = null; } else if (la) { place[j][i] = null; main = la; } else msg.textContent = main ? (j ? 'Cette case attend un animal.' : 'Cette case attend un habitant.') : 'Choisis d’abord une étiquette.';
           dessine();
-        } }, place[j][i] || (j ? 'animal' : 'habitant')))))));
+        } }, place[j][i] || (j ? 'animal' : 'nom')))))));
       const reste = rangs.flatMap((r, j) => r.filter(x => !place[j].includes(x)));
       vider(sac, reste.map(x => h('button', { class: 'etiq' + (main === x ? ' sel' : ''), 'aria-pressed': String(main === x), onclick: () => { main = main === x ? null : x; son.clic(); dessine(); } }, x)));
-      bOK.disabled = reste.length > 0;
+      /* Revérifier la même réponse gâcherait un essai. */
+      bOK.disabled = reste.length > 0 || place.join() === refuse;
     };
     dessine();
     let resolu = false, tard = false; const t0 = horloge();
@@ -566,13 +577,13 @@ async function jeuVoisins(p, n) {
         const faux = place.flat().filter((x, i) => vrai[x] !== i % k).length; essai++;
         if (!faux) { resolu = true; trouves++; return fin(essai === 1 ? pointsVoisins((horloge() - t0) / 1000 / limite) : essai === 2 ? 70 : 50); }
         if (essai === 3) return fin(partiel());
-        son.faux(); msg.textContent = `${faux} étiquettes mal placées. Relis les indices.`; annonce(msg.textContent);
+        son.faux(); refuse = place.join(); bOK.disabled = true; msg.textContent = `${faux} étiquettes mal placées. ${essai === 1 ? 'Encore 2 essais' : 'Dernier essai'} : relis les indices.`; annonce(msg.textContent);
       };
     });
     const s = ind.vu ? Math.min(brut, AVEC_INDICE) : brut; ind.fermer();
     if (!resolu) { rangs.forEach((r, j) => r.forEach(x => { place[j][vrai[x]] = x; })); dessine(); }
     const mis = Math.round((horloge() - t0) / 1000); if (resolu) note = ` en ${duree(mis)}${essai === 1 && s < 100 && !ind.vu ? `. Pour 100 points : ${duree(Math.floor(limite / 2))} au plus` : ''}`;
-    scores.push(s); p.manche(s); ry.noter(s); msg.remove(); sac.remove(); bOK.parentElement.remove(); p.zone.querySelectorAll('button').forEach(b => { b.disabled = true; });
+    scores.push(s); p.manche(s); ry.noter(s); sac.remove(); bas.remove(); p.zone.querySelectorAll('button').forEach(b => { b.disabled = true; });
     if (resolu && !m) { son.bon(); await expliquer(p, 'Tout le monde est chez soi ! Par quel indice as-tu commencé, et pourquoi ?', `l’indice le plus utile au départ était « ${cle} » Il ne laissait que ${nf.format(reste)} possibilités sur ${nf.format(total)}.`); }
     else await p.verdict(resolu, resolu ? 'Tout le monde est chez soi !' : `${tard ? 'Temps écoulé. ' : ''}Voici qui habite où.`, resolu ? 1500 : 0);
   }
@@ -758,7 +769,7 @@ function chances(n) {
 const grilleCas = x => h('div', { class: 'cas', 'aria-hidden': 'true' }, Array.from({ length: 100 }, (_, i) => h('i', { class: (i < x.A ? 'vrai' : '') + (i < x.a || (i >= x.A && i < x.A + x.b) ? ' signal' : '') })));
 async function jeuChances(p, n) {
   const T = 4, scores = [], rates = [], debut = horloge(), cas = tirer(CAS_CHANCES, T), ry = rythme('chances', 2); p.manches(T);
-  for (let m = 0; m < T && (m < 2 || horloge() - debut < BUDGET); m++) {
+  for (let m = 0; m < T && (m < 2 || tempsJoue(p, debut) < BUDGET); m++) {
     /* Trois paliers : nombres donnés, nombres à compter soi-même, puis tout de tête. */
     const k = ry.niveau(), direct = k < 4, tete = k >= 12, c = cas[m], x = p.inedit(() => chances(k), y => [y.bon, 'A' + y.A, 'a' + y.a, 'b' + y.b]), { N, A, B, a, b } = x; let justes = 3;
     const faits = h('ul', { class: 'faits' }, (direct ? [c.cas1(N, A), c.vrais(a, A), c.faux(b, B)] : c.pc(x.r, x.s, x.f)).map(t => h('li', {}, t)));
@@ -800,10 +811,10 @@ const JEUX = {
   sprint: { nom: 'Le sprint', d: 'calcul', f: 'triangle', c: C.rouge, unite: ['Réponses justes en une minute', 1, 'réponses'], regle: 'Une minute de calcul mental. Enchaîne le plus de réponses justes possible.', jouer: jeuSprint },
   jongleur: { nom: 'Le jongleur', d: 'calcul', f: 'rond', c: C.orange, unite: ['Lettres retenues en calculant', 1, 'lettres'], regle: 'Vérifie un calcul, retiens une lettre, et recommence. À la fin, redonne toutes les lettres.', jouer: jeuJongleur },
   atelier: { nom: 'L’atelier de calcul', d: 'calcul', f: 'fleur', c: C.bleu, unite: ['Techniques déjà réussies', 1, 'techniques'], regle: 'Apprends une technique de calcul mental sur un exemple, puis sers-t’en au bon moment.', jouer: jeuAtelier },
-  suite: { nom: 'Et ensuite ?', d: 'logique', f: 'goutte', c: C.vert, regle: 'Une suite de nombres, de lettres ou de gommettes suit une règle. Trouve ce qui vient après.', jouer: jeuSuite },
-  matrice: { nom: 'La matrice', d: 'logique', f: 'carre', c: C.violet, regle: 'Forme, couleur, nombre : chacun suit sa propre règle dans la grille. Trouve la case manquante.', jouer: jeuMatrice },
+  suite: { nom: 'Et ensuite ?', d: 'logique', f: 'goutte', c: C.vert, regle: 'Une suite de nombres, de lettres ou de gommettes suit une règle. Trouve ce qui vient après. De 3 à 6 suites, selon ton rythme.', jouer: jeuSuite },
+  matrice: { nom: 'La matrice', d: 'logique', f: 'carre', c: C.violet, regle: 'Forme, couleur, nombre : chacun suit sa propre règle dans la grille. Trouve la case manquante. De 3 à 5 grilles, selon ton rythme.', jouer: jeuMatrice },
   voisins: { nom: 'Les voisins', d: 'logique', f: 'coeur', c: C.rouge, regle: 'Lis les indices et trouve qui habite dans quelle maison.', jouer: jeuVoisins },
-  chances: { nom: 'Les chances', d: 'logique', f: 'lune', c: C.orange, regle: 'Une alarme sonne : faut-il y croire ? Compte les cas pour trouver la vraie chance.', jouer: jeuChances },
+  chances: { nom: 'Les chances', d: 'logique', f: 'lune', c: C.orange, regle: 'Une alarme sonne : faut-il y croire ? Compte les cas pour trouver la vraie chance. De 2 à 4 situations, selon ton rythme.', jouer: jeuChances },
 };
 const parDomaine = d => Object.keys(JEUX).filter(k => JEUX[k].d === d);
 

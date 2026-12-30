@@ -55,9 +55,11 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 - Niveaux de 1 à 15 par jeu, à virgule (`niveauFin`), réglés pour viser 85 % de réussite (`CIBLE`) : `pasNiveau` = (score − 85) / 10, entre −2 et +1,2. Montée rapide (`elan`) : la 2e puis la 3e partie d'affilée à 90 points ou plus comptent ×2 puis ×2,5, au plus +3 niveaux par partie. `nuance(id)` tire le niveau de chaque énigme entre les deux entiers voisins. `S.hist` enregistre le niveau réellement joué, `durci` compris.
 - Difficulté pendant la partie (`rythme`) dans Et ensuite ?, La matrice, Les chances et Les voisins (niveaux 1 à 3 seulement, une seule énigme ensuite) : à partir de deux réussites d'affilée, chaque réussite durcit la question suivante, une erreur l'allège. Appeler `ry.niveau()` une fois par question, `ry.noter(score)` après, et renvoyer `durci: ry.durci()` : `noter` en tient compte, pour ne pas punir des questions plus dures.
 - Un indice plafonne la réponse à 60 points (`AVEC_INDICE`).
-- Les voisins : deux énigmes jusqu'au niveau 6 (du niveau 4 au niveau 6, la seconde seulement si la première a pris moins de 70 secondes). Le temps nuance la note : 100 points jusqu'à la moitié du temps, puis jusqu'à 80 (`pointsVoisins`). Avec une seule énigme, le jeu renvoie `poids: .6` : le niveau bouge moins et sans `elan`.
+- Les voisins : deux énigmes jusqu'au niveau 6 (du niveau 4 au niveau 6, la seconde seulement après moins de 60 secondes de réflexion, `SECONDE`). Le temps nuance la note : 100 points jusqu'à la moitié du temps, puis jusqu'à 80 (`pointsVoisins`). Avec une seule énigme, le jeu renvoie `poids: .6` : le niveau bouge moins et sans `elan`.
 - Le jongleur : la part de calculs justes multiplie la note (40 % des points au niveau du hasard, plein tarif dès 90 %).
-- `BUDGET` limite la durée de Et ensuite ?, de La matrice et des Chances ; Les voisins a sa propre limite de temps.
+- `BUDGET` limite la durée de Et ensuite ?, de La matrice et des Chances ; Les voisins a sa propre limite de temps. Le temps passé dans `expliquer` ne compte pas (`tempsJoue`) : écrire sa règle ne doit jamais coûter une question.
+- Et ensuite ? : `regles` va de la plus simple à la plus difficile, et chaque niveau y prend une tranche différente. Ajouter une règle à sa place, puis revoir les tranches : deux niveaux de suite ne doivent jamais proposer les mêmes règles.
+- Les voisins : le nombre de possibilités ne baisse jamais d'un niveau au suivant. Aux niveaux 1 et 2, un indice donne directement une maison. Trois essais, annoncés ; revérifier la même réponse n'en coûte pas.
 - Bilan du mois tous les 28 jours : ne pas en faire un jeu, ne pas afficher les corrections, garder la difficulté fixe, sinon les bilans ne se comparent plus.
 
 ### Énoncés et réponses
@@ -67,7 +69,7 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 - La matrice : les réponses viennent de `GRILLES_REP`, où chaque valeur est aussi fréquente que les autres. Des leurres fabriqués en changeant un détail de la bonne case la rendaient devinable (98 % au niveau 15 sans lire la grille).
 - Et ensuite ? : les leurres viennent de `autour`, qui tire au sort le rang de la bonne réponse parmi les quatre choix. Des leurres toujours plus grands la rendaient devinable (57 % au lieu de 25 %).
 - Les chances : les quatre réponses forment un carré, deux numérateurs et deux totaux. Avant, la bonne était presque toujours la seule dont le total manquait dans l'énoncé (84 %).
-- Et ensuite ? : deux suites croisées demandent sept nombres montrés, sinon deux réponses se défendent. Les motifs de gommettes sont montrés deux fois en entier.
+- Et ensuite ? : deux suites croisées demandent sept nombres montrés, sinon deux réponses se défendent. Les motifs de gommettes sont montrés deux fois en entier, et les quatre choix croisent deux formes et deux couleurs déjà vues : une seule des deux ne suffit pas.
 - `expliquer` : dans les jeux de logique, le joueur formule la règle avant de la lire. Jamais de points. Ne pas l'ajouter à L'atelier de calcul : la méta-analyse sur les exemples résolus y trouve un effet négatif.
 - Un calcul raté au Sprint est gardé dans `S.rates` et revient jusqu'à trois réussites espacées.
 - Le carnet : révisions à 1, 3, 7, 16, 35 et 90 jours (`PALIERS`) ; une erreur ramène à un jour. Seul le premier essai compte.
@@ -127,6 +129,7 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 - Une couleur par domaine : mémoire bleu, vitesse violet, calcul rouge, logique vert.
 - Pas d'emoji comme icône, pas de dégradé dans le texte, pas de petit surtitre au-dessus des titres.
 - Contraste d'au moins 4,5, focus visible, clavier utilisable, `prefers-reduced-motion` respecté.
+- Les voisins, à cinq maisons : six lettres au plus pour un prénom ou un animal (`BETES`), sinon le mot est coupé sur téléphone.
 - Les polices sont réduites à certains caractères : `→` n'y est pas, utiliser `icone('fleche')`.
 - `h`, `vider` et `consigne` posent les espaces insécables ; avec `textContent`, passer par `fr()`.
 

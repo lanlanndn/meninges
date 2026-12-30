@@ -77,7 +77,7 @@ async function contenu() {
     }
     const listes = { CHOSES, OBJETS, COURSES, ACHATS, RUES, VILLES, TABLES, RESTOS, GARER, ANIMAUX, GAMELLES, RELAIS, POINTS, visites: VISITES.map(x => x[0]), prénoms: PRENOMS.flat(), bilan: MOTS_BILAN, moments: MOMENTS.map(x => x[1]), italien: ITALIEN.map(x => x[1]), ...Object.fromEntries(ORDRES.map(o => [o[0], o.slice(1)])) };
     const confus = Object.entries(listes).flatMap(([k, l]) => l.flatMap(a => l.filter(b => a !== b && memeReponse(a, b)).map(b => `${k} : ${a} / ${b}`)));
-    const vus = new Set([CHOSES, ACHATS, OBJETS, COURSES, MOTS.map(x => x.f), ITALIEN.map(x => x.slice(1)), LIEUX.map(x => x[0]), ANIMAUX, GAMELLES, VISITES, POINTS, GARER, RELAIS, CROCHETS, DESSINS, Object.values(EN_MOTS), METIERS, RUES, MOMENTS, EXPOSES, ORDRES, FAITS].flat(4).filter(x => typeof x === 'string').flatMap(motsUtiles));
+    const vus = new Set([CHOSES, ACHATS, OBJETS, COURSES, MOTS.map(x => x.f), ITALIEN.map(x => x.slice(1)), LIEUX.map(x => x[0]), ANIMAUX, BETES, GAMELLES, VISITES, POINTS, GARER, RELAIS, CROCHETS, DESSINS, Object.values(EN_MOTS), METIERS, RUES, MOMENTS, EXPOSES, ORDRES, FAITS].flat(4).filter(x => typeof x === 'string').flatMap(motsUtiles));
     const communs = MOTS_BILAN.filter(m => { const x = sansAccent(m); return vus.has(x) || vus.has(x + 's'); });
     return { out, confus, communs, nbBilan: new Set(MOTS_BILAN).size };
   });
@@ -142,8 +142,48 @@ async function notes() {
   verif(r.juste === 100 && r.hasard < 70, 'Le jongleur : le hasard ne suffit plus', `tout juste ${r.juste}, calculs au hasard ${r.hasard}`);
   verif(r.voisins >= 70 && r.pas < 1, 'Les voisins : note moyenne d’un joueur stable', `${r.voisins} points, niveau entre ${r.de} et ${r.a}, pas moyen ${r.pas}`);
 }
+/* ---------- 6. défauts de l'audit du 30/12/2026, jeux de logique ---------- */
+async function logique() {
+  const p = await ouvrir(375, 667), r = await p.dire(() => {
+    const regles = n => { const t = new Set(); for (let i = 0; i < 3000; i++) t.add(famille(uneSuite(n)[1])); return [...t].sort().join(); };
+    const N = Array.from({ length: 15 }, (_, i) => regles(i + 1)), pareils = N.flatMap((x, i) => i && x === N[i - 1] ? [i + 1] : []);
+    let seule = 0, absente = 0; for (const n of [2, 4, 8, 11, 15]) for (let i = 0; i < 1000; i++) { const x = suiteFormes(n); for (const k of ['f', 'c']) { if (x.options.filter(o => o[k] === x.bon[k]).length < 2) seule++; if (x.options.some(o => !x.montre.some(g => g[k] === o[k]))) absente++; } if (new Set(x.options.map(o => o.f + o.c)).size < 4) seule++; }
+    for (let i = 0; i < 1000; i++) if (suiteFormes(1).options.length < 3) seule++;
+    let grandit = 0; for (let i = 0; i < 3000; i++) if (/saut grandit/.test(suiteLettres(12).regle)) grandit++;
+    const direct = [1, 2, 3, 4, 5, 6].map(n => { let k = 0; for (let i = 0; i < 300; i++) if (enigme(n).indices.some(t => / habite la /.test(t))) k++; return Math.round(k / 3); }), total = [1, 2, 3, 4, 5, 6, 7, 10].map(n => enigme(n).total);
+    return { pareils, seule, absente, grandit, direct, total };
+  });
+  verif(!r.pareils.length, 'Et ensuite ? : chaque niveau change quelque chose', r.pareils.length ? `identiques au précédent : ${r.pareils.join()}` : '');
+  verif(!r.seule && !r.absente, 'gommettes : il faut suivre la forme et la couleur', `une seule suffit ${r.seule} fois, valeur jamais montrée ${r.absente} fois`); verif(r.grandit > 0, 'lettres : le saut qui grandit existe aux niveaux élevés');
+  verif(r.direct[0] >= 60 && r.direct[1] >= 60 && !r.direct[2] && !r.direct[3], 'Les voisins : un indice direct pour débuter, plus ensuite', `${r.direct.join(', ')} %`); verif(r.total.every((x, i) => !i || x >= r.total[i - 1]), 'Les voisins : jamais moins de possibilités qu’au niveau précédent', r.total.join(', '));
+
+  const lance = (id, n) => p.dire(async (id, n) => { S.niveaux[id] = n; libre(id); document.querySelector('.zone > .btn').click(); await new Promise(r => setTimeout(r, 150)); }, id, n);
+  await lance('matrice', 3);
+  const m = await p.dire(async () => {
+    const d = ms => new Promise(r => setTimeout(r, ms)), juste = () => [...document.querySelectorAll('.choix')].find(b => b.innerHTML === caseMat(partie.solution).outerHTML).click(), clic = t => [...document.querySelectorAll('.zone .btn')].find(b => b.textContent === t).click();
+    juste(); await d(100); const placee = !document.querySelector('.mat .trou'); tempsPause -= 120000; clic('Voir la règle'); await d(100); clic('Continuer'); await d(100);
+    for (let i = 0; i < 2; i++) { juste(); await d(1100); } return { placee, suite: !!document.querySelector('.mat .trou') };
+  });
+  verif(m.placee, 'La matrice : la case trouvée prend sa place'); verif(m.suite, 'écrire sa règle ne prend pas sur le temps de jeu');
+  await p.dire(() => { partie.tuer(); accueil(); }); await lance('voisins', 5);
+  const v = await p.dire(async () => {
+    const d = ms => new Promise(r => setTimeout(r, ms)), sol = partie.solution, n = Object.keys(sol), pose = (x, i) => { [...document.querySelectorAll('.etiq')].find(e => e.textContent === x).click(); document.querySelectorAll('.maison')[i].querySelector('.logis').click(); }, bouton = () => [...document.querySelectorAll('.btn')].find(b => b.textContent === 'Vérifier');
+    const avant = document.querySelector('.info').textContent; n.forEach(x => pose(x, (sol[x] + 1) % n.length)); bouton().click(); await d(50); const apres = document.querySelector('.info').textContent; bouton()?.click(); bouton()?.click(); await d(50); return { avant, apres, encore: !!bouton() };
+  });
+  verif(/3 essais/.test(v.avant) && /2 essais/.test(v.apres), 'Les voisins : les trois essais sont annoncés', `${v.avant} | ${v.apres}`); verif(v.encore, 'Les voisins : vérifier deux fois la même réponse ne coûte rien');
+  await p.dire(() => { partie.tuer(); accueil(); }); const coupes = new Set(); let visible = true;
+  for (let k = 0; k < 8; k++) {
+    await lance('voisins', 12);
+    const c = await p.dire(() => {
+      const b = [...document.querySelectorAll('.btn')].find(b => b.textContent === 'Vérifier').getBoundingClientRect(), t = [], lire = () => document.querySelectorAll('.logis').forEach(e => { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); for (let x; (x = w.nextNode());) for (const m of x.data.matchAll(/\S+/g)) { const g = document.createRange(); g.setStart(x, m.index); g.setEnd(x, m.index + m[0].length); if (new Set([...g.getClientRects()].map(q => Math.round(q.top))).size > 1 || e.scrollWidth > e.clientWidth) t.push(m[0]); } });
+      lire(); for (let e; (e = document.querySelector('.sac .etiq'));) { const an = /^le /.test(e.textContent); e.click(); [...document.querySelectorAll('.maison')].map(m => m.querySelectorAll('.logis')[an ? 1 : 0]).find(x => !x.classList.contains('plein')).click(); } lire(); partie.tuer(); accueil(); return { t, bas: b.bottom <= innerHeight };
+    });
+    c.t.forEach(x => coupes.add(x)); visible &&= c.bas;
+  }
+  verif(!coupes.size, 'Les voisins, téléphone : aucun mot coupé', [...coupes].join(', ')); verif(visible, 'Les voisins, téléphone : « Vérifier » toujours à l’écran'); verif(!p.erreurs.length, 'jeux de logique sans erreur', p.erreurs.slice(0, 2).join(' ; '));
+}
 try {
-  const lots = [contenu, () => jeux(1366, 768, 'ordinateur'), () => jeux(375, 667, 'téléphone'), async () => { await usage(); await notes(); }, () => seances(.85, 1, 30), () => seances(.7, 1.3, 30)];
+  const lots = [contenu, logique, () => jeux(1366, 768, 'ordinateur'), () => jeux(375, 667, 'téléphone'), async () => { await usage(); await notes(); }, () => seances(.85, 1, 30), () => seances(.7, 1.3, 30)];
   /* Trois lots à la fois, dans un seul navigateur, pour ménager la mémoire. */
   await Promise.all([0, 1, 2].map(async () => { while (lots.length) await lots.shift()().catch(e => verif(false, 'test interrompu', e.stack.split('\n').slice(0, 3).join(' '))); }));
 } finally { ws.close(); nav.kill(); serveur.close(); await new Promise(r => nav.exitCode !== null ? r() : nav.once('exit', r)); rmSync(profil, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
