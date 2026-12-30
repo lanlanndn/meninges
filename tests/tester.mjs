@@ -252,8 +252,60 @@ async function calcul() {
   const fin = r.slice(2), stable = fin.reduce((a, b) => a + b, 0) / fin.length; verif(r[0] > 0 && r[1] > 0 && stable > 5 && stable < 10, 'Le jongleur : dépasser son niveau ne fait pas redescendre', `${r.slice(0, 2).map(x => typeof x === 'number' ? x.toFixed(1) : x).join(' et ')}, puis niveau ${stable.toFixed(1)} pour cinq lettres`);
   verif(!p.erreurs.length && !q.erreurs.length, 'jeux de calcul sans erreur', [...p.erreurs, ...q.erreurs].slice(0, 2).join(' ; '));
 }
+/* ---------- 9. défauts gênants et moyens de l'audit n° 3 : Les chances, Le chemin, Aller-retour, Déjà vu ---------- */
+async function memoire() {
+  const p = await ouvrir(375, 667), essai = async (nom, f) => { try { const [ok, d] = await f(); verif(ok, nom, d); } catch (e) { verif(false, nom, e.message); } };
+  /* Temps accéléré vingt fois, mais vrais minuteurs : la pause fonctionne comme dans une vraie partie. */
+  await p.dire(() => { S.son = false; const m = Partie.prototype.minuteur; Partie.prototype.minuteur = function (ms, f) { return m.call(this, ms / 20, f); }; window.pret = async f => { for (let i = 0; i < 1500; i++) { const v = f(); if (v) return v; await new Promise(r => setTimeout(r, 5)); } throw new Error('attente trop longue'); }; window.demarrer = (id, n) => { partie?.tuer(); accueil(); S.niveaux[id] = n; libre(id); document.querySelector('.zone > .btn').click(); }; });
+  await essai('Déjà vu : appuyer une fois l’oubli signalé ne rapporte rien', async () => {
+    const r = await p.dire(async () => { demarrer('deja', 1); await pret(() => document.querySelector('.exemple')); document.querySelector('.zone > .btn').click(); let n = 0; const o = new MutationObserver(() => { const e = document.querySelector('.ecran-deja.oubli:not(.ok)'); if (e && !e.dataset.vu) { e.dataset.vu = 1; n++; document.querySelector('.ecran-deja + .btn').click(); setTimeout(() => delete e.dataset.vu, 40); } }); o.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] }); await pret(() => document.querySelector('.points')); o.disconnect(); return [n, +document.querySelector('.points b').textContent]; });
+    return [r[0] > 0 && r[1] === 0, `${r[0]} appuis tardifs, ${r[1]} points`];
+  });
+  await essai('Le chemin, Aller-retour : une pause pendant l’affichage change la suite', async () => {
+    const r = await p.dire(async () => { const out = []; for (const [id, vu] of [['chemin', () => document.querySelector('.dalle.lit')], ['chiffres', () => document.querySelector('.gros')?.textContent]]) for (let k = 0; k < 4; k++) { demarrer(id, 8); await pret(vu); const a = String(partie.solution); mettreEnPause('x', 'y'); fermerPause(); await pret(() => document.querySelector('.dalle:not(:disabled), .pave')); out.push(String(partie.solution) !== a); } return out; });
+    return [r.every(Boolean), r.join()];
+  });
+  await essai('Déjà vu : après une pause, les premières gommettes sont redonnées', async () => {
+    const r = await p.dire(async () => { demarrer('deja', 5); await pret(() => document.querySelector('.exemple')); document.querySelector('.zone > .btn').click(); const info = () => document.querySelector('.ecran-deja ~ .info')?.textContent || ''; await pret(() => /^5 sur 20/.test(info())); mettreEnPause('x', 'y'); fermerPause(); await pret(() => /On reprend/.test(info())); await pret(() => /Retiens…/.test(info())); let vus = new Set(); await pret(() => { const m = info().match(/^(\d+) sur 20/); if (m) vus.add(+m[1]); return document.querySelector('.points'); }); return [Math.min(...vus), Math.max(...vus), document.querySelector('.points ~ .info').textContent]; });
+    return [r[0] <= 6 && r[1] === 20 && /sur 6,/.test(r[2]), r.join(' ; ')];
+  });
+  await essai('Le chemin : jouable avec les flèches et Entrée', async () => {
+    await p.dire(async () => { demarrer('chemin', 8); await pret(() => document.querySelector('.dalle:not(:disabled)')); }); const t = async (k, vk) => { for (const type of ['keyDown', 'keyUp']) await p.cmd('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: vk, ...(k === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) }); };
+    const s = await p.dire(() => partie.solution); let n = 0;
+    for (const c of s) { for (let i = 0; i < 9; i++) { const d = await p.dire(() => [...document.querySelectorAll('.dalle')].indexOf(document.activeElement)); if (d < 0) throw new Error('aucune case sélectionnée'); if (d === c) break; const dx = c % 5 - d % 5, dy = Math.floor(c / 5) - Math.floor(d / 5); n++; await (dx > 0 ? t('ArrowRight', 39) : dx < 0 ? t('ArrowLeft', 37) : dy > 0 ? t('ArrowDown', 40) : t('ArrowUp', 38)); } await t('Enter', 13); }
+    const v = await p.dire(() => pret(() => document.querySelector('.verdict')?.textContent)); return [/Parfait/.test(v) && n < 25, `${n} flèches pour ${s.length} cases, ${v}`];
+  });
+  await essai('Les chances, téléphone : les quatre réponses restent à l’écran', async () => {
+    const r = await p.dire(async () => { const out = [], tous = [...CAS_CHANCES]; for (const n of [1, 4, 5, 6, 7, 9, 13]) for (const c of tous) { CAS_CHANCES.splice(0, 9, c, c, c, c); demarrer('chances', n); for (let i = 0; i < 6; i++) { const e = await pret(() => document.querySelector('.choixs') ? 'choix' : document.querySelector('.pave button:not(:disabled)') && 'pave'); if (e === 'choix') break; const q = document.querySelector('.consigne').textContent; for (const x of partie.solution) partie.touches({ key: x, preventDefault() {} }); partie.touches({ key: 'Enter', preventDefault() {} }); await pret(() => document.querySelector('.consigne').textContent !== q); } const b = Math.max(...[...document.querySelectorAll('.choix')].map(x => x.getBoundingClientRect().bottom)); if (b > innerHeight) out.push(`${c.cas} ${n} : ${Math.round(b)}`); } CAS_CHANCES.splice(0, 9, ...tous); partie.tuer(); accueil(); return out; });
+    return [!r.length, r.slice(0, 5).join(' ; ')];
+  });
+  await essai('Les quatre jeux : les points sont annoncés avant de jouer', async () => { const r = await p.dire(() => ['chances', 'chemin', 'chiffres', 'deja'].filter(id => { libre(id); const t = document.querySelector('.points-jeu')?.textContent || ''; partie.tuer(); accueil(); return !/points/.test(t); })); return [!r.length, r.join()]; });
+  await essai('Les chances, Le chemin, Aller-retour : chaque niveau change quelque chose', async () => {
+    const r = await p.dire(() => [planChemin, planChiffres, n => PLAN_CHANCES[n]].map(f => { const N = Array.from({ length: 15 }, (_, i) => { const x = { ...f(i + 1) }; delete x.ms; return JSON.stringify(x); }); return N.flatMap((x, i) => i && x === N[i - 1] ? [i + 1] : []); })); return [r.every(x => !x.length), JSON.stringify(r)];
+  });
+  await essai('Les chances : calculs justes, une seule bonne réponse, choix non devinables', async () => {
+    const r = await p.dire(() => { let faux = 0, pire = ['', 0], peu = []; const val = t => /%/.test(t) ? parseFloat(t) / 100 : t.split(' sur ')[0] / t.split(' sur ')[1];
+      for (let n = 1; n <= 15; n++) { const st = {}, vus = new Set(), M = 1500; for (let i = 0; i < M; i++) { const x = chances(n), A = x.N * x.r / 100, a = A * x.s / 100, b = (x.N - A) * x.f / 100, t = a / (a + b); vus.add([x.r, x.s, x.f].join()); if (Math.abs(val(x.bon) - t) > .0051 || a % 1 || b % 1 || x.a !== a || x.b !== b || new Set(x.o).size < 4 || x.o.filter(o => Math.abs(val(o) - t) < .0051).length !== 1) faux++;
+        const o = x.o.map(t => ({ t, v: val(t), nu: +t.split(' sur ')[0], de: +t.split(' sur ')[1] })), note = (k, c) => { st[k] = (st[k] || 0) + (c.some(y => y.t === x.bon) ? 1 / c.length : 0); }; [...o].sort((p, q) => p.v - q.v).forEach((y, i) => note('rang ' + (i + 1), [y]));
+        if (n < 12) for (const m of ['min', 'max']) { const c = o.filter(y => y.nu === Math[m](...o.map(z => z.nu))), abs = c.filter(y => ![x.N, x.A, x.B, a, b].includes(y.de)); note(m + ' absent', abs.length ? abs : c); for (const d of ['min', 'max']) note(`${m} ${d}`, c.filter(y => y.de === Math[d](...c.map(z => z.de)))); } }
+        for (const k in st) if (st[k] / M * 100 > pire[1]) pire = [`${k}, niveau ${n}`, Math.round(st[k] / M * 100)]; if (vus.size < 20) peu.push(`${n} : ${vus.size}`); } return { faux, pire, peu }; });
+    return [!r.faux && r.pire[1] <= 45 && !r.peu.length, `${r.faux} faux, au pire ${r.pire.join(' ')} %${r.peu.length ? `, trop peu d’énigmes ${r.peu}` : ''}`];
+  });
+  /* Tout réussir à son niveau et rater seulement ce qui est plus dur ne doit jamais faire redescendre. */
+  const q = await simule(1, 1);
+  try {
+    const r = await q.dire(async () => { const out = [], P = Partie.prototype, joueur = P.joueur, saisir = P.saisir, choix = P.choix, R = rythme; let cap = 0, m = 0, k = 0, n = 0;
+      P.joueur = function (f) { return new Promise(r => { f(r); const c = [...this.zone.querySelectorAll('.dalle')], s = this.solution; if (!c.length) return r(''); if (s.length > cap) c.find((x, i) => i !== s[0]).click(); else s.forEach(i => c[i].click()); }); };
+      P.saisir = function () { const s = String(this.solution); return Promise.resolve(window.JEU.startsWith('chiffres') && s.length > cap ? [...s].reverse().join('') : s); };
+      P.choix = function (o, b) { return Promise.resolve(k >= n + 2 ? o.find(x => x !== b) : b); }; rythme = (...a) => { const r = R(...a), f = r.niveau; r.niveau = () => k = f(); return r; };
+      for (n = 1; n <= 14; n++) for (const id of ['chemin', 'chiffres', 'chances']) { S.hist = []; cap = id === 'chemin' ? Math.max(...planChemin(n).long) : planChiffres(n).endroit; const r = await jouerPartie(id, n), d = S.niveaux[id] - n; if (d < 0) out.push(`${id} ${n} : ${r.s} points, ${d.toFixed(2)}`); }
+      Object.assign(P, { joueur, saisir, choix }); rythme = R; return out; });
+    verif(!r.length, 'Les chances, Le chemin, Aller-retour : dépasser son niveau ne fait pas redescendre', r.slice(0, 6).join(' ; '));
+  } catch (e) { verif(false, 'Les chances, Le chemin, Aller-retour : dépasser son niveau ne fait pas redescendre', e.message); }
+  verif(!p.erreurs.length && !q.erreurs.length, 'jeux de l’audit n° 3 sans erreur', [...p.erreurs, ...q.erreurs].slice(0, 2).join(' ; '));
+}
 try {
-  const lots = [contenu, logique, finitions, calcul, () => jeux(1366, 768, 'ordinateur'), () => jeux(375, 667, 'téléphone'), async () => { await usage(); await notes(); }, () => seances(.85, 1, 30), () => seances(.7, 1.3, 30)];
+  const lots = [contenu, logique, finitions, calcul, memoire, () => jeux(1366, 768, 'ordinateur'), () => jeux(375, 667, 'téléphone'), async () => { await usage(); await notes(); }, () => seances(.85, 1, 30), () => seances(.7, 1.3, 30)];
   /* Trois lots à la fois, dans un seul navigateur, pour ménager la mémoire. */
   await Promise.all([0, 1, 2].map(async () => { while (lots.length) await lots.shift()().catch(e => verif(false, 'test interrompu', e.stack.split('\n').slice(0, 3).join(' '))); }));
 } finally { ws.close(); nav.kill(); serveur.close(); await new Promise(r => nav.exitCode !== null ? r() : nav.once('exit', r)); rmSync(profil, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }

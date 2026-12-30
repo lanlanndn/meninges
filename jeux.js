@@ -60,15 +60,20 @@ async function expliquer(p, question, regle) {
 
 /* ================= MÉMOIRE ================= */
 
+/* long : longueur aux manches 1 et 3, puis 2 et 4. Une demi-case de plus en moyenne suffit à distinguer deux niveaux voisins. */
+const planChemin = n => { const x = n < 2 ? 3 : 3 + n * .6 + 1e-9; return { cote: n < 3 ? 3 : n < 7 ? 4 : 5, long: [Math.floor(x), Math.floor(x + .5)], ms: Math.max(330, 620 - n * 28) }; };
+/* Au-dessus du niveau du joueur, un raté vaut toujours autant : tenter plus dur ne doit pas coûter un niveau. */
+const RATE = 45;
 async function jeuChemin(p, n) {
-  const cote = n < 3 ? 3 : n < 7 ? 4 : 5, scores = [];
-  let long = 3 + Math.floor(n * .6), max = 0;
+  const { cote, long: base, ms } = planChemin(n), scores = [];
+  let plus = 0, ecart = 0, max = 0;
   p.manches(4);
   for (let m = 0; m < 4; m++) {
-    const cases = Array.from({ length: cote * cote }, (_, i) => h('button', { class: 'dalle', disabled: true, 'aria-label': `Case ${i + 1}` }));
+    const long = borne(base[m % 2] + plus, 3, cote * cote - 1); ecart += long - base[m % 2];
+    const cases = Array.from({ length: cote * cote }, (_, i) => h('button', { class: 'dalle', disabled: true, tabindex: '-1', 'aria-label': `Case ${i + 1}` }));
     vider(p.zone, h('div', { class: 'dalles', style: `--c:${cote}` }, cases));
     /* Le chemin avance de case en case voisine, sans repasser. */
-    const ch = p.inedit(() => {
+    const tirage = () => p.inedit(() => {
       let c = [];
       while (c.length < long) {
         if (!c.length) { c = [rnd(0, cote * cote - 1)]; continue; }
@@ -78,63 +83,82 @@ async function jeuChemin(p, n) {
       }
       return c;
     }, c => [c.join(), 'départ' + c[0]]);
-    p.solution = ch;
-    p.consigne('Regarde bien le chemin…');
-    await p.attendre(m ? 900 : 1300);
-    for (const [i, c] of ch.entries()) {
-      cases[c].classList.add('lit'); son.ton(i);
-      await p.attendre(Math.max(330, 620 - n * 28));
-      cases[c].classList.remove('lit');
-      await p.attendre(110);
-    }
+    let ch, coupe = false;
+    do {
+      ch = p.solution = tirage();
+      p.consigne(coupe ? 'La pause a effacé ce chemin. En voici un autre…' : 'Regarde bien le chemin…');
+      await p.attendre(coupe ? 2200 : m ? 900 : 1300); coupe = false;
+      for (let i = 0; i < long && !coupe; i++) {
+        cases[ch[i]].classList.add('lit'); son.ton(i);
+        coupe = await p.montrer(ms);
+        cases[ch[i]].classList.remove('lit');
+        coupe ||= await p.montrer(110);
+      }
+    } while (coupe);
     p.consigne('À toi : refais le chemin dans l’ordre.');
-    let bons = 0;
-    const reussi = await p.joueur(ok => cases.forEach((b, i) => {
-      b.disabled = false;
-      b.onclick = () => {
-        if (b.classList.contains('ok') || bons >= long) return;
-        if (i !== ch[bons]) { b.classList.add('non'); cases.forEach(x => { x.disabled = true; }); ok(false); return; }
-        b.classList.add('ok'); b.textContent = bons + 1; son.ton(bons);
-        if (++bons === long) ok(true);
+    let bons = 0, ici = cote * Math.floor(cote / 2) + Math.floor(cote / 2);
+    const reussi = await p.joueur(ok => {
+      cases.forEach((b, i) => {
+        b.disabled = false;
+        b.onfocus = () => { cases[ici].tabIndex = -1; ici = i; b.tabIndex = 0; };
+        b.onclick = () => {
+          if (b.classList.contains('ok') || bons >= long) return;
+          if (i !== ch[bons]) { b.classList.add('non'); cases.forEach(x => { x.disabled = true; }); ok(false); return; }
+          b.classList.add('ok'); b.textContent = bons + 1; son.ton(bons);
+          if (++bons === long) ok(true);
+        };
+      });
+      /* Au clavier : les flèches déplacent, Entrée ou espace choisit. */
+      cases[ici].tabIndex = 0; cases[ici].focus({ preventScroll: true });
+      p.touches = e => {
+        const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d) return;
+        e.preventDefault(); const x = borne(ici % cote + d[0], 0, cote - 1), y = borne(Math.floor(ici / cote) + d[1], 0, cote - 1); cases[y * cote + x].focus({ preventScroll: true });
       };
-    }));
-    const s = reussi ? 100 : Math.round(bons / long * 45);
+    });
+    const s = reussi ? 100 : long > base[m % 2] ? RATE : Math.round(bons / long * RATE);
     scores.push(s); p.manche(s);
-    if (reussi) { max = Math.max(max, long); await p.verdict(true, 'Parfait !', 800); if (m % 2) long = Math.min(long + 1, cote * cote - 1); }
+    if (reussi) { max = Math.max(max, long); await p.verdict(true, 'Parfait !', 800); if (m % 2) plus++; }
     else {
       ch.forEach((c, i) => { cases[c].textContent = i + 1; if (i >= bons) cases[c].classList.add('manque'); });
       await p.verdict(false, `Raté à l’étape ${bons + 1}. Voici le bon chemin.`);
-      long = Math.max(3, long - 1);
+      plus--;
     }
   }
-  return { score: moyenne(scores), detail: max ? `Plus long chemin réussi : ${max} cases` : 'Chemins à retravailler', m: max || null };
+  /* Un niveau vaut 0,6 case. */
+  return { durci: ecart / 4 / .6, score: moyenne(scores), detail: max ? `Plus long chemin réussi : ${max} cases` : 'Chemins à retravailler', m: max || null };
 }
 
+/* Un chiffre de plus à l'endroit aux niveaux pairs, à l'envers aux niveaux impairs. */
+const planChiffres = n => ({ endroit: n < 3 ? 3 : 3 + Math.floor(n / 2), envers: n < 2 ? 2 : Math.max(3, 2 + Math.floor((n - 1) / 2)), ms: Math.max(520, 880 - n * 30) });
 async function jeuChiffres(p, n) {
-  let long = 2 + Math.ceil(n / 2), max = 0; const scores = [], rates = [];
+  const plan = planChiffres(n), scores = [], rates = []; let plus = 0, ecart = 0, max = 0;
   p.manches(5);
   for (let m = 0; m < 5; m++) {
-    const envers = m % 2 === 1; const l = Math.max(3, long - (envers ? 1 : 0));
+    const envers = m % 2 === 1, prevu = envers ? plan.envers : plan.endroit, l = Math.max(envers ? 2 : 3, prevu + plus); ecart += l - prevu;
     /* Ni la même suite, ni le même premier chiffre, ni une suite identique à l'envers (3 5 3). */
-    const s = p.inedit(() => { let t; do { t = []; while (t.length < l) { const d = rnd(0, 9); if (d !== t.at(-1)) t.push(d); } } while (t.join() === [...t].reverse().join()); return t; }, t => [t.join(), 'début' + t[0]]);
-    const attendu = (envers ? [...s].reverse() : s).join(''); p.solution = attendu;
+    const tirage = () => p.inedit(() => { let t; do { t = []; while (t.length < l) { const d = rnd(0, 9); if (d !== t.at(-1)) t.push(d); } } while (t.join() === [...t].reverse().join()); return t; }, t => [t.join(), 'début' + t[0]]);
     const e = h('div', { class: 'gros' }); vider(p.zone, e);
-    p.consigne(envers ? 'Retiens, tu les donneras à l’envers.' : 'Retiens les chiffres dans l’ordre.');
-    await p.attendre(1100);
-    for (const [i, d] of s.entries()) {
-      e.textContent = d; son.ton(i); await p.attendre(Math.max(520, 880 - n * 30));
-      e.textContent = ''; await p.attendre(150);
-    }
+    let s, attendu, coupe = false;
+    do {
+      s = tirage(); attendu = p.solution = (envers ? [...s].reverse() : s).join('');
+      p.consigne(`${coupe ? 'La pause a effacé cette suite. En voici une autre. ' : ''}${envers ? 'Retiens, tu les donneras à l’envers.' : 'Retiens les chiffres dans l’ordre.'}`);
+      await p.attendre(coupe ? 2600 : 1100); coupe = false;
+      for (let i = 0; i < l && !coupe; i++) {
+        e.textContent = s[i]; son.ton(i); coupe = await p.montrer(plan.ms);
+        e.textContent = ''; coupe ||= await p.montrer(150);
+      }
+    } while (coupe);
     p.consigne(envers ? 'À l’envers : du dernier au premier.' : 'Dans l’ordre, s’il te plaît.');
     vider(p.zone);
     const r = await p.saisir(l, l);
     const justes = [...attendu].filter((c, i) => c === r[i]).length;
-    const sc = r === attendu ? 100 : Math.round(justes / l * 45);
+    const sc = r === attendu ? 100 : l > prevu ? RATE : Math.round(justes / l * RATE);
     scores.push(sc); p.manche(sc); if (sc < 100) rates.push(envers ? 'envers' : 'regrouper');
-    if (sc === 100) { max = Math.max(max, l); if (envers) long++; await p.verdict(true, 'Exact !', 900); }
-    else { await p.verdict(false, `C’était ${attendu.split('').join(' ')}. ${envers ? `Au départ, par blocs : ${enBlocs(s.join(''))}` : `Par blocs : ${enBlocs(attendu)}`}.`); if (envers) long = Math.max(3, long - 1); }
+    if (sc === 100) { max = Math.max(max, l); if (envers) plus++; await p.verdict(true, 'Exact !', 900); }
+    else { await p.verdict(false, `C’était ${attendu.split('').join(' ')}. ${envers ? `Au départ, par blocs : ${enBlocs(s.join(''))}` : `Par blocs : ${enBlocs(attendu)}`}.`); if (envers && l > 2) plus--; }
   }
-  return { score: moyenne(scores), detail: max ? `Plus longue suite retenue : ${max} chiffres` : 'Suites à retravailler', m: max || null, tech: plusFrequent(rates) };
+  /* Un chiffre de plus vaut deux niveaux : réussir au-dessus de son niveau ne doit pas faire redescendre. */
+  return { durci: ecart / 5 * 2, score: moyenne(scores), detail: max ? `Plus longue suite retenue : ${max} chiffres` : 'Suites à retravailler', m: max || null, tech: plusFrequent(rates) };
 }
 
 /* --- visages dessinés --- */
@@ -211,9 +235,13 @@ async function jeuPalais(p, n) {
 
 /* --- déjà vu : n-back --- */
 async function jeuDeja(p, n) {
-  const N = n < 4 ? 1 : n < 8 ? 2 : n < 12 ? 3 : 4, L = 20 + N, pas = [2900, 2700, 2500, 2300][n % 4];
-  const f = tirer(NOMS_FORMES, 6), s = [], cible = new Set(tirer(Array.from({ length: L - N }, (_, i) => i + N), Math.round((L - N) * .32)));
-  for (let i = 0; i < L; i++) s.push(cible.has(i) ? s[i - N] : pioche(f.filter(x => x !== s[i - N] && (n < 6 || x !== s[i - 1] || Math.random() < .5))));
+  const N = n < 4 ? 1 : n < 8 ? 2 : n < 12 ? 3 : 4, T = 20, K = 6, pas = [2900, 2700, 2500, 2300][n % 4], f = tirer(NOMS_FORMES, 6);
+  /* N gommettes à retenir, puis `tours` gommettes dont `k` à repérer. */
+  const tirage = (tours, k) => {
+    const s = [], cible = new Set(tirer(Array.from({ length: tours }, (_, i) => i + N), k));
+    for (let i = 0; i < N + tours; i++) s.push(cible.has(i) ? s[i - N] : pioche(f.filter(x => x !== s[i - N] && (n < 6 || x !== s[i - 1] || Math.random() < .5))));
+    return { s, cible };
+  };
   /* Un tirage libre ne tombe jamais sur la bonne réponse : seules les cibles comptent. */
   p.manches(0);
   p.consigne(N === 1 ? 'Appuie quand la gommette est la même que la précédente.' : `Appuie quand la gommette est la même qu’il y a ${N} tours.`);
@@ -222,19 +250,26 @@ async function jeuDeja(p, n) {
   await p.continuer('Je suis prêt');
   const place = h('div', { class: 'ecran-deja' }), b = h('button', { class: 'btn grand' }, 'Pareil !'), info = h('p', { class: 'info' }, 'Bouton, ou barre d’espace');
   vider(p.zone, place, b, info); await p.attendre(900);
-  let bons = 0, faux = 0;
-  for (let i = 0; i < L; i++) {
-    let rep = false; const attendu = cible.has(i); p.solution = attendu;
-    place.className = 'ecran-deja'; vider(place, gommette(s[i])); info.textContent = i < N ? 'Retiens…' : `${i - N + 1} sur ${L - N}`; b.disabled = i < N;
-    const appui = () => { if (rep || i < N) return; rep = true; attendu ? bons++ : faux++; attendu ? son.bon() : son.faux(); place.classList.add(attendu ? 'ok' : 'non'); };
+  let bons = 0, faux = 0, faits = 0, passees = 0, { s, cible } = tirage(T, K);
+  for (let i = 0; faits < T; i++) {
+    let rep = false, clos = i < N; const attendu = cible.has(i); p.solution = attendu;
+    place.className = 'ecran-deja'; vider(place, gommette(s[i])); info.textContent = i < N ? 'Retiens…' : `${faits + 1} sur ${T}`; b.disabled = i < N;
+    const appui = () => { if (rep || clos) return; rep = true; attendu ? bons++ : faux++; attendu ? son.bon() : son.faux(); place.classList.add(attendu ? 'ok' : 'non'); };
     b.onclick = appui; p.touches = e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); appui(); } };
-    await p.attendre(pas - 450);
-    if (attendu && !rep) place.classList.add('oubli');
-    vider(place); await p.attendre(450);
+    let coupe = await p.montrer(pas - 450);
+    /* Le fond jaune donne la réponse : à partir de là, il est trop tard pour appuyer. */
+    clos = true; const compte = i >= N && (rep || !coupe);
+    if (!coupe) { if (attendu && !rep) place.classList.add('oubli'); vider(place); coupe = await p.montrer(450); }
+    if (compte) { faits++; if (attendu) passees++; }
+    if (coupe && faits < T) {
+      /* Une pause laisse le temps de se répéter les gommettes : on en redonne d'autres avant de continuer à compter. */
+      place.className = 'ecran-deja'; vider(place); b.disabled = true; info.textContent = fr(`On reprend : retiens d’abord ${N > 1 ? `les ${N} premières` : 'la première'}.`);
+      await p.attendre(2000); ({ s, cible } = tirage(T - faits, K - passees)); i = -1;
+    }
   }
   p.touches = null;
-  const score = Math.round(borne(bons / cible.size - faux / (L - N - cible.size) * 1.5, 0, 1) * 100);
-  return { score, detail: `${bons} repérées sur ${cible.size}, ${faux} fausse${faux > 1 ? 's' : ''} alerte${faux > 1 ? 's' : ''}, à ${N} tour${N > 1 ? 's' : ''} d’écart`, m: score >= 70 ? N : Math.max(1, N - 1) };
+  const score = Math.round(borne(bons / K - faux / (T - K) * 1.5, 0, 1) * 100);
+  return { score, detail: `${bons} repérées sur ${K}, ${faux} fausse${faux > 1 ? 's' : ''} alerte${faux > 1 ? 's' : ''}, à ${N} tour${N > 1 ? 's' : ''} d’écart`, m: score >= 70 ? N : Math.max(1, N - 1) };
 }
 
 /* ================= VITESSE ================= */
@@ -754,50 +789,60 @@ async function jeuAtelier(p, n, t) {
 const CAS_CHANCES = [
   { cas: 'mails', cas1: (N, A) => `Sur ${N} mails, ${A} sont des arnaques.`, vrais: (a, A) => `Le filtre signale ${a} de ces ${A} arnaques.`, faux: (b, B) => `Il signale aussi ${b} des ${B} mails normaux.`,
     pc: (r, s, f) => [`${r} % des mails sont des arnaques.`, `Le filtre signale ${s} % des arnaques.`, `Il signale aussi ${f} % des mails normaux.`],
-    compte: [(N) => `Sur ${N} mails, combien d’arnaques ?`, A => `Sur ces ${A} arnaques, combien de signalées ?`, B => `Sur les ${B} mails normaux, combien de signalés ?`],
+    autre: N => `Sur ${N} mails, combien de mails normaux ?`, compte: [(N) => `Sur ${N} mails, combien d’arnaques ?`, A => `Sur ces ${A} arnaques, combien de signalées ?`, B => `Sur les ${B} mails normaux, combien de signalés ?`],
     q: 'Un mail est signalé. Quelle chance que ce soit une arnaque ?', tous: 'mails signalés', bons: 'arnaques' },
   { cas: 'soirs', cas1: (N, A) => `Sur ${N} soirs, un visiteur est venu ${A} fois.`, vrais: (a, A) => `Le chien a aboyé ${a} de ces ${A} soirs.`, faux: (b, B) => `Il a aussi aboyé ${b} des ${B} soirs sans visite.`,
     pc: (r, s, f) => [`Un visiteur vient ${r} % des soirs.`, `Le chien aboie ${s} % des soirs avec visite.`, `Il aboie aussi ${f} % des soirs sans visite.`],
-    compte: [(N) => `Sur ${N} soirs, combien avec un visiteur ?`, A => `Sur ces ${A} soirs, combien avec aboiement ?`, B => `Sur les ${B} soirs sans visite, combien avec aboiement ?`],
+    autre: N => `Sur ${N} soirs, combien sans visite ?`, compte: [(N) => `Sur ${N} soirs, combien avec un visiteur ?`, A => `Sur ces ${A} soirs, combien avec aboiement ?`, B => `Sur les ${B} soirs sans visite, combien avec aboiement ?`],
     q: 'Le chien aboie. Quelle chance qu’il y ait un visiteur ?', tous: 'soirs avec aboiement', bons: 'soirs avec visite' },
   { cas: 'valises', cas1: (N, A) => `Sur ${N} valises, ${A} contiennent un objet interdit.`, vrais: (a, A) => `Le portique sonne pour ${a} de ces ${A} valises.`, faux: (b, B) => `Il sonne aussi pour ${b} des ${B} valises en règle.`,
     pc: (r, s, f) => [`${r} % des valises contiennent un objet interdit.`, `Le portique sonne pour ${s} % d’entre elles.`, `Il sonne aussi pour ${f} % des valises en règle.`],
-    compte: [(N) => `Sur ${N} valises, combien avec un objet interdit ?`, A => `Sur ces ${A} valises, combien font sonner ?`, B => `Sur les ${B} valises en règle, combien font sonner ?`],
+    autre: N => `Sur ${N} valises, combien de valises en règle ?`, compte: [(N) => `Sur ${N} valises, combien avec un objet interdit ?`, A => `Sur ces ${A} valises, combien font sonner ?`, B => `Sur les ${B} valises en règle, combien font sonner ?`],
     q: 'Le portique sonne. Quelle chance que la valise contienne un objet interdit ?', tous: 'valises qui sonnent', bons: 'avec un objet interdit' },
   { cas: 'matins', cas1: (N, A) => `Sur ${N} matins, il a plu ${A} jours.`, vrais: (a, A) => `Le ciel était gris au réveil ${a} de ces ${A} jours.`, faux: (b, B) => `Il était gris aussi ${b} des ${B} jours sans pluie.`,
     pc: (r, s, f) => [`Il pleut ${r} % des jours.`, `Les jours de pluie, le ciel est gris au réveil ${s} % du temps.`, `Les jours sans pluie, il est gris ${f} % du temps.`],
-    compte: [(N) => `Sur ${N} jours, combien de jours de pluie ?`, A => `Sur ces ${A} jours, combien de réveils gris ?`, B => `Sur les ${B} jours sans pluie, combien de réveils gris ?`],
+    autre: N => `Sur ${N} jours, combien de jours sans pluie ?`, compte: [(N) => `Sur ${N} jours, combien de jours de pluie ?`, A => `Sur ces ${A} jours, combien de réveils gris ?`, B => `Sur les ${B} jours sans pluie, combien de réveils gris ?`],
     q: 'Le ciel est gris au réveil. Quelle chance qu’il pleuve ?', tous: 'réveils gris', bons: 'jours de pluie' },
   { cas: 'pièces', cas1: (N, A) => `Sur ${N} pièces d’une usine, ${A} ont un défaut.`, vrais: (a, A) => `La machine rejette ${a} de ces ${A} pièces.`, faux: (b, B) => `Elle rejette aussi ${b} des ${B} bonnes pièces.`,
     pc: (r, s, f) => [`${r} % des pièces d’une usine ont un défaut.`, `La machine rejette ${s} % des pièces à défaut.`, `Elle rejette aussi ${f} % des bonnes pièces.`],
-    compte: [(N) => `Sur ${N} pièces, combien ont un défaut ?`, A => `Sur ces ${A} pièces, combien de rejetées ?`, B => `Sur les ${B} bonnes pièces, combien de rejetées ?`],
+    autre: N => `Sur ${N} pièces, combien de bonnes pièces ?`, compte: [(N) => `Sur ${N} pièces, combien ont un défaut ?`, A => `Sur ces ${A} pièces, combien de rejetées ?`, B => `Sur les ${B} bonnes pièces, combien de rejetées ?`],
     q: 'Une pièce est rejetée. Quelle chance qu’elle ait un défaut ?', tous: 'pièces rejetées', bons: 'avec un défaut' },
   { cas: 'mots', cas1: (N, A) => `Sur ${N} mots tapés, ${A} ont une faute.`, vrais: (a, A) => `Le correcteur souligne ${a} de ces ${A} mots.`, faux: (b, B) => `Il souligne aussi ${b} des ${B} mots sans faute.`,
     pc: (r, s, f) => [`${r} % des mots tapés ont une faute.`, `Le correcteur souligne ${s} % des mots avec une faute.`, `Il souligne aussi ${f} % des mots sans faute.`],
-    compte: [(N) => `Sur ${N} mots, combien ont une faute ?`, A => `Sur ces ${A} mots, combien de soulignés ?`, B => `Sur les ${B} mots sans faute, combien de soulignés ?`],
+    autre: N => `Sur ${N} mots, combien sans faute ?`, compte: [(N) => `Sur ${N} mots, combien ont une faute ?`, A => `Sur ces ${A} mots, combien de soulignés ?`, B => `Sur les ${B} mots sans faute, combien de soulignés ?`],
     q: 'Un mot est souligné. Quelle chance qu’il ait une faute ?', tous: 'mots soulignés', bons: 'avec une faute' },
   { cas: 'trajets', cas1: (N, A) => `Sur ${N} trajets, ${A} ont eu un bouchon.`, vrais: (a, A) => `L’appli l’avait annoncé pour ${a} de ces ${A} trajets.`, faux: (b, B) => `Elle en avait aussi annoncé un pour ${b} des ${B} trajets fluides.`,
     pc: (r, s, f) => [`${r} % des trajets ont un bouchon.`, `L’appli l’annonce pour ${s} % d’entre eux.`, `Elle en annonce aussi un pour ${f} % des trajets fluides.`],
-    compte: [(N) => `Sur ${N} trajets, combien avec un bouchon ?`, A => `Sur ces ${A} trajets, combien d’annoncés ?`, B => `Sur les ${B} trajets fluides, combien avec une annonce ?`],
+    autre: N => `Sur ${N} trajets, combien de trajets fluides ?`, compte: [(N) => `Sur ${N} trajets, combien avec un bouchon ?`, A => `Sur ces ${A} trajets, combien d’annoncés ?`, B => `Sur les ${B} trajets fluides, combien avec une annonce ?`],
     q: 'L’appli annonce un bouchon. Quelle chance qu’il y en ait un ?', tous: 'trajets avec annonce', bons: 'avec un bouchon' },
   { cas: 'colis', cas1: (N, A) => `Sur ${N} colis, ${A} arrivent en retard.`, vrais: (a, A) => `Le site avait prévenu pour ${a} de ces ${A} colis.`, faux: (b, B) => `Il avait aussi prévenu pour ${b} des ${B} colis à l’heure.`,
     pc: (r, s, f) => [`${r} % des colis arrivent en retard.`, `Le site prévient pour ${s} % d’entre eux.`, `Il prévient aussi pour ${f} % des colis à l’heure.`],
-    compte: [(N) => `Sur ${N} colis, combien en retard ?`, A => `Sur ces ${A} colis, combien avec une alerte ?`, B => `Sur les ${B} colis à l’heure, combien avec une alerte ?`],
+    autre: N => `Sur ${N} colis, combien à l’heure ?`, compte: [(N) => `Sur ${N} colis, combien en retard ?`, A => `Sur ces ${A} colis, combien avec une alerte ?`, B => `Sur les ${B} colis à l’heure, combien avec une alerte ?`],
     q: 'Le site annonce un retard. Quelle chance que le colis arrive en retard ?', tous: 'colis avec alerte', bons: 'en retard' },
 ];
 /* Quatre réponses en carré : deux numérateurs et deux totaux, le bon et un faux de chaque. Rien ne distingue la bonne
    réponse par sa forme, et son rang par ordre de grandeur est tiré au sort. */
+/* Ce que chaque niveau change : le nombre de cas, les pourcentages possibles (groupe, vraies puis fausses alertes) et
+   l'écart minimal entre deux réponses. Les nombres deviennent moins ronds et les réponses plus proches dans chaque palier. */
+const DIZAINES = [50, 60, 70, 80, 90], FINS = [50, 60, 70, 75, 80, 90];
+const PLAN_CHANCES = [, ...[
+  [100, [10, 20, 30, 40], FINS, [10, 20, 30], .06], [100, [10, 20, 30, 40], FINS, [10, 20, 30], .04], [100, [10, 20, 30, 40], FINS, [10, 20, 30], .02],
+  [100, [10, 20, 30, 40], [50, 60, 80, 90], [10, 20], .06], [100, [10, 20, 30, 40], DIZAINES, [10, 20, 30], .04], [100, [5, 15, 20, 25, 40], [20, 40, 60, 80], [20, 40], .03], [100, [5, 15, 25, 35, 45], [20, 40, 60, 80], [20, 40, 60], .02],
+  [1000, [10, 20, 30, 40], DIZAINES, [10, 20, 30], .06], [1000, [5, 10, 20, 30], FINS, [5, 10, 20], .04], [1000, [2, 4, 5, 8, 15], FINS, [5, 10, 20], .03], [1000, [2, 4, 6, 8, 12, 15], [25, 50, 75], [5, 15, 25], .02],
+  [1000, [10, 20, 30, 40], DIZAINES, [10, 20, 30], .08], [1000, [5, 10, 20, 30], DIZAINES, [5, 10, 20], .06], [1000, [2, 4, 5, 8, 15], FINS, [5, 10, 20], .04], [1000, [1, 2, 3, 4, 6, 8], FINS, [5, 10, 15, 20], .02],
+].map(([N, R, S, F, ecart]) => ({ N, R, S, F, ecart }))];
 function chances(n) {
-  /* Au tout début, les réponses proposées sont bien séparées. */
-  const N = n < 8 ? 100 : 1000, enPc = n >= 12, ecart = [.05, .06, .04][n] || .02, rang = rnd(0, 3);
+  const { N, R, S: V, F, ecart } = PLAN_CHANCES[n], enPc = n >= 12, rang = rnd(0, 3), petit = Math.random() < .5;
   for (let k = 0; ; k++) {
-    const r = pioche(n < 8 ? [10, 20, 30, 40] : [1, 2, 4, 5, 10]), s = pioche([50, 60, 70, 75, 80, 90]), f = pioche(n < 8 ? [10, 20, 30] : [5, 10, 20]);
+    const r = pioche(R), s = pioche(V), f = pioche(F);
     const A = N * r / 100, B = N - A, a = A * s / 100, b = B * f / 100; if (a % 1 || b % 1 || a < 2) continue;
     /* Faux totaux : tout le groupe, tout le monde, le groupe entier plus les fausses alertes, les cas manqués plus les fausses alertes. */
-    const total = a + b, X = pioche([A, A, N, A + b, A + b, A + b, A - a + b, A - a + b, A - a + b, A - a + b]), Y = pioche([b, A]);
+    const total = a + b, X = pioche([A, N, A + b, A + b, A - a + b, A - a + b]), Y = pioche([b, A, A - a]);
+    /* Le bon premier nombre est aussi souvent le plus petit que le plus grand des deux. */
+    if (Y < 1 || (k < 400 && (a < Y) !== petit)) continue;
     const o = [[a, total], [Y, total], [a, X], [Y, X]];
     if (o.some(([x, y], i) => x >= y || o.some(([u, v], j) => j > i && Math.abs(x / y - u / v) <= ecart))) continue;
-    if (k < 2000 && o.filter(([x, y]) => x / y < a / total).length !== rang) continue;
+    if (k < 200 && o.filter(([x, y]) => x / y < a / total).length !== rang) continue;
     const dit = ([x, y]) => enPc ? `${Math.round(x / y * 100)} %` : `${x} sur ${y}`;
     return { N, A, B, a, b, r, s, f, bon: dit(o[0]), o: melange(o.map(dit)) };
   }
@@ -806,25 +851,27 @@ const grilleCas = x => h('div', { class: 'cas', 'aria-hidden': 'true' }, Array.f
 async function jeuChances(p, n) {
   const T = 4, scores = [], rates = [], debut = horloge(), cas = tirer(CAS_CHANCES, T), ry = rythme('chances', 2); p.manches(T);
   for (let m = 0; m < T && (m < 2 || tempsJoue(p, debut) < BUDGET); m++) {
-    /* Trois paliers : nombres donnés, nombres à compter soi-même, puis tout de tête. */
-    const k = ry.niveau(), direct = k < 4, tete = k >= 12, c = cas[m], x = p.inedit(() => chances(k), y => [y.bon, 'A' + y.A, 'a' + y.a, 'b' + y.b]), { N, A, B, a, b } = x; let justes = 3;
+    /* Trois paliers : nombres donnés, nombres à compter soi-même, puis tout de tête. Les points dessinés, qu'on peut compter,
+       n'aident plus à partir du niveau 6 : ils viennent après la réponse. */
+    const k = ry.niveau(), direct = k < 4, tete = k >= 12, c = cas[m], x = p.inedit(() => chances(k), y => [y.bon, 'A' + y.A, 'a' + y.a, 'b' + y.b]), { N, A, B, a, b } = x; let erreurs = 0, nb = 3;
     const faits = h('ul', { class: 'faits' }, (direct ? [c.cas1(N, A), c.vrais(a, A), c.faux(b, B)] : c.pc(x.r, x.s, x.f)).map(t => h('li', {}, t)));
     const legende = () => [grilleCas(x), h('p', { class: 'info' }, `Un point par cas. En rouge : ${c.bons}. Cerclés : ${c.tous}.`)];
     if (!direct && !tete) {
       /* On construit soi-même les nombres de cas : c'est cette étape que l'étude entraîne. */
-      justes = 0; const attendus = [A, a, b], qs = [c.compte[0](N), c.compte[1](A), c.compte[2](B)];
-      for (let i = 0; i < 3; i++) {
+      const attendus = [A, a, b], qs = [c.compte[0](N), c.compte[1](A), c.compte[2](B)]; if (k === 7) { attendus.splice(2, 0, B); qs.splice(2, 0, c.autre(N)); } nb = qs.length;
+      for (let i = 0; i < nb; i++) {
         p.consigne(qs[i]); vider(p.zone, faits); p.solution = String(attendus[i]);
-        const r = await p.saisir(4), ok = +r === attendus[i]; if (ok) justes++;
+        const r = await p.saisir(4), ok = +r === attendus[i]; if (!ok) erreurs++;
         vider(p.zone, faits); await p.verdict(ok, ok ? `Oui, ${attendus[i]}.` : `C’était ${attendus[i]}.`, ok ? 600 : 0);
       }
       vider(faits, [c.cas1(N, A), c.vrais(a, A), c.faux(b, B)].map(t => h('li', {}, t)));
     }
-    p.consigne(c.q); p.solution = x.bon; vider(p.zone, h('div', { class: 'chances' }, faits, N === 100 && h('div', {}, legende())));
+    p.consigne(c.q); p.solution = x.bon; vider(p.zone, h('div', { class: 'chances' }, faits, N === 100 && k < 6 && h('div', {}, legende())));
     const texte = tete ? `Imagine ${nf.format(N)} ${c.cas} : ${A} dans le premier groupe, dont ${a} avec le signal. Et ${b} parmi les ${B} autres.` : `Oublie les cas sans signal. Il reste ${a} + ${b} = ${a + b} ${c.tous}.`;
-    const att = p.choix(x.o, x.bon), ind = proposerIndice(p, texte), r = await att, ok = r === x.bon; ind.fermer();
-    const brut = ok ? 100 - (3 - justes) * 15 : direct || tete ? 0 : justes * 10, s = ind.vu ? Math.min(brut, AVEC_INDICE) : brut;
-    scores.push(s); p.manche(s); ry.noter(s); if (!ok) rates.push('parmi'); else if (justes < 3) rates.push('compter');
+    const att = p.choix(x.o, x.bon), ind = proposerIndice(p, texte), r = await att, ok = r === x.bon; ind.fermer(); if (N === 100 && k >= 6) p.zone.querySelector('.chances').append(h('div', {}, legende()));
+    /* Une question plus dure que le niveau du joueur garde 30 points même ratée : elle ne doit pas le faire redescendre. */
+    const brut = ok ? 100 - erreurs * 15 : k >= n + 2 ? 30 : direct || tete ? 0 : Math.round((nb - erreurs) / nb * 30), s = ind.vu ? Math.min(brut, AVEC_INDICE) : brut;
+    scores.push(s); p.manche(s); ry.noter(s); if (!ok) rates.push('parmi'); else if (erreurs) rates.push('compter');
     if (!m) { ok ? son.bon() : son.faux(); await expliquer(p, ok ? 'Exact. Comment l’expliquerais-tu à un ami ?' : 'La bonne réponse est en vert. Pourquoi, à ton avis ?', `sur ${a + b} ${c.tous}, ${a} ${c.bons}. Soit ${Math.round(a / (a + b) * 100)} %.`); }
     else await p.verdict(ok, `${ok ? 'Exact. ' : ''}${a + b} ${c.tous}, dont ${a} ${c.bons} : ${Math.round(a / (a + b) * 100)} %.`, ok ? 2200 : 0);
   }
@@ -836,11 +883,11 @@ const DOMAINES = { memoire: ['Mémoire', C.bleu, 'rond'], vitesse: ['Vitesse', '
 /* unite : [ce que mesure la courbe, sens du progrès (1 = plus haut, -1 = plus bas), unité].
    Les jeux de logique n'en ont pas : leur progrès se lit dans le niveau atteint. */
 const JEUX = {
-  chemin: { nom: 'Le chemin', d: 'memoire', f: 'goutte', c: C.cyan, unite: ['Plus long chemin réussi', 1, 'cases'], regle: 'Un chemin s’allume case après case. Refais-le dans le même ordre.', jouer: jeuChemin },
-  chiffres: { nom: 'Aller-retour', d: 'memoire', f: 'lune', c: C.violet, unite: ['Plus longue suite retenue', 1, 'chiffres'], regle: 'Des chiffres défilent. Redonne-les dans l’ordre, puis à l’envers une fois sur deux.', jouer: jeuChiffres },
+  chemin: { nom: 'Le chemin', d: 'memoire', f: 'goutte', c: C.cyan, unite: ['Plus long chemin réussi', 1, 'cases'], regle: 'Un chemin s’allume case après case. Refais-le dans le même ordre.', points: 'Chemin exact : 100 points, sinon 45 au plus.', jouer: jeuChemin },
+  chiffres: { nom: 'Aller-retour', d: 'memoire', f: 'lune', c: C.violet, unite: ['Plus longue suite retenue', 1, 'chiffres'], regle: 'Des chiffres défilent. Redonne-les dans l’ordre, puis à l’envers une fois sur deux.', points: 'Suite exacte : 100 points, sinon 45 au plus.', jouer: jeuChiffres },
   palais: { nom: 'Le palais', d: 'memoire', f: 'fleur', c: C.orange, unite: ['Objets retrouvés', 1, 'objets'], regle: 'Fais le tour d’une maison et dépose un objet dans chaque lieu. Refais ensuite le tour pour les retrouver.', jouer: jeuPalais },
   visages: { nom: 'Les présentations', d: 'memoire', f: 'rond', c: C.bleu, unite: ['Personnes à retenir', 1, 'visages'], regle: 'On te présente plusieurs personnes. Retrouve ensuite le prénom de chacune.', jouer: jeuVisages },
-  deja: { nom: 'Déjà vu', d: 'memoire', f: 'coeur', c: C.rose, unite: ['Écart maîtrisé', 1, 'tours'], regle: 'Des gommettes défilent. Repère celles qui reviennent après un nombre précis de tours.', jouer: jeuDeja },
+  deja: { nom: 'Déjà vu', d: 'memoire', f: 'coeur', c: C.rose, unite: ['Écart maîtrisé', 1, 'tours'], regle: 'Des gommettes défilent. Repère celles qui reviennent après un nombre précis de tours.', points: 'Un oubli retire 17 points, une fausse alerte 11.', jouer: jeuDeja },
   carnet: { nom: 'Le carnet', d: 'memoire', f: 'etoile', c: C.vert, unite: ['Mots retrouvés après un jour ou plus', 1, 'mots'], regle: 'Apprends quelques mots d’espagnol. Ils reviendront demain, puis de plus en plus tard.', jouer: jeuCarnet },
   memo: { nom: 'L’atelier de mémoire', d: 'memoire', f: 'carre', c: C.jaune, unite: ['Techniques déjà réussies', 1, 'techniques'], regle: 'Apprends une technique de mémorisation sur un exemple, puis sers-t’en seul.', jouer: (...a) => jeuMemo(...a) },
   coup: { nom: 'Coup d’œil', d: 'vitesse', f: 'etoile', c: C.jaune, unite: ['Temps d’affichage le plus court', -1, 'ms'], regle: 'Une image apparaît en un éclair. Dis ce qu’il y avait au centre, et où était l’étoile.', jouer: jeuCoup },
@@ -850,7 +897,7 @@ const JEUX = {
   suite: { nom: 'Et ensuite ?', d: 'logique', f: 'goutte', c: C.vert, regle: 'Une suite de nombres, de lettres ou de gommettes suit une règle. Trouve ce qui vient après. De 3 à 6 suites, selon ton rythme.', jouer: jeuSuite },
   matrice: { nom: 'La matrice', d: 'logique', f: 'carre', c: C.violet, regle: 'Forme, couleur, nombre : chacun suit sa propre règle dans la grille. Trouve la case manquante. De 3 à 5 grilles, selon ton rythme.', jouer: jeuMatrice },
   voisins: { nom: 'Les voisins', d: 'logique', f: 'coeur', c: C.rouge, regle: 'Lis les indices et trouve qui habite dans quelle maison. Touche un indice pour le barrer.', jouer: jeuVoisins },
-  chances: { nom: 'Les chances', d: 'logique', f: 'lune', c: C.orange, regle: 'Une alarme sonne : faut-il y croire ? Compte les cas pour trouver la vraie chance. De 2 à 4 situations, selon ton rythme.', jouer: jeuChances },
+  chances: { nom: 'Les chances', d: 'logique', f: 'lune', c: C.orange, regle: 'Une alarme sonne : faut-il y croire ? Compte les cas pour trouver la vraie chance. De 2 à 4 situations, selon ton rythme.', points: 'Bonne réponse : 100 points, moins 15 par nombre mal compté. Sinon, 30 au plus.', jouer: jeuChances },
 };
 const parDomaine = d => Object.keys(JEUX).filter(k => JEUX[k].d === d);
 

@@ -39,7 +39,7 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 
 ### Pause et navigation
 
-- Quand le jeu passe en arrière-plan pendant une partie, `mettreEnPause` arrête le temps et cache l'écran, pour qu'une pause n'aide pas à mémoriser.
+- Quand le jeu passe en arrière-plan pendant une partie, `mettreEnPause` arrête le temps et cache l'écran, pour qu'une pause n'aide pas à mémoriser. Dans Le chemin, Aller-retour et Déjà vu, `p.montrer(ms)` remplace `p.attendre` pour ce qu'il faut retenir : il renvoie vrai si une pause l'a coupé, et le jeu tire alors une autre suite (Déjà vu redonne les premières gommettes et garde le compte).
 - La croix et le bouton Retour demandent confirmation si `p.engagee`. Hors partie, Retour ramène à l'accueil.
 - Les mots du bilan (`MOTS_BILAN`) ne servent nulle part ailleurs dans le jeu.
 
@@ -57,6 +57,9 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 - Un indice plafonne la réponse à 60 points (`AVEC_INDICE`).
 - Les voisins : deux énigmes jusqu'au niveau 6 (du niveau 4 au niveau 6, la seconde seulement après moins de 60 secondes de réflexion, `SECONDE`). Le temps nuance la note : 100 points jusqu'à la moitié du temps, puis jusqu'à 80 (`pointsVoisins`). Avec une seule énigme, le jeu renvoie `poids: .6` : le niveau bouge moins et sans `elan`.
 - Le jongleur : la part de calculs justes multiplie la note (40 % des points au niveau du hasard, plein tarif dès 90 %). Une lettre de plus aux niveaux impairs, des calculs plus durs aux niveaux pairs (`jongle`). Chaque série réussie ajoute une lettre ; `durci` compte deux niveaux par lettre, sinon dépasser son niveau faisait redescendre.
+- Le chemin et Aller-retour : `planChemin` et `planChiffres` donnent les longueurs, toutes différentes d'un niveau à l'autre. `durci` compte 0,6 case ou un demi-chiffre par niveau, et un raté plus long que prévu à ce niveau garde 45 points (`RATE`) : dépasser son niveau ne fait jamais redescendre.
+- Les chances : `PLAN_CHANCES` donne, par niveau, les pourcentages possibles et l'écart minimal entre les réponses. Trois paliers : nombres donnés, à compter (le niveau 7 fait aussi compter l'autre groupe), de tête ; les nombres repartent plus simples à chaque palier. Les points dessinés aident jusqu'au niveau 5, puis viennent après la réponse. Une question ratée deux niveaux au-dessus du joueur garde 30 points.
+- Déjà vu : le fond jaune signale un oubli ; un appui à partir de là ne compte plus, sinon l'attendre donnait 100 points.
 - `BUDGET` limite la durée de Et ensuite ?, de La matrice et des Chances ; Les voisins a sa propre limite de temps. Le temps passé dans `expliquer` ne compte pas (`tempsJoue`) : écrire sa règle ne doit jamais coûter une question.
 - Et ensuite ? : `regles` va de la plus simple à la plus difficile, et chaque niveau y prend une tranche différente. Ajouter une règle à sa place, puis revoir les tranches : deux niveaux de suite ne doivent jamais proposer les mêmes règles.
 - Les voisins : le nombre de possibilités ne baisse jamais d'un niveau au suivant. Aux niveaux 1 et 2, un indice donne directement une maison. Trois essais, annoncés ; revérifier la même réponse n'en coûte pas.
@@ -68,7 +71,7 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 - Rappel écrit d'abord (`rappelLibre`), puis quatre choix pour la moitié des points : message, Le palais, prénoms, atelier de mémoire. `memeReponse` tolère accents, articles et une faute, mais reste strict sur les nombres : deux mots d'une même liste ne doivent pas se ressembler à une ou deux lettres près, ni partager un mot utile (« vers l'est » et « vers l'ouest » étaient confondus à cause de « vers »).
 - La matrice : les réponses viennent de `GRILLES_REP`, où chaque valeur est aussi fréquente que les autres. Des leurres fabriqués en changeant un détail de la bonne case la rendaient devinable (98 % au niveau 15 sans lire la grille).
 - Et ensuite ? : les leurres viennent de `autour`, qui tire au sort le rang de la bonne réponse parmi les quatre choix. Des leurres toujours plus grands la rendaient devinable (57 % au lieu de 25 %).
-- Les chances : les quatre réponses forment un carré, deux numérateurs et deux totaux. Avant, la bonne était presque toujours la seule dont le total manquait dans l'énoncé (84 %).
+- Les chances : les quatre réponses forment un carré, deux numérateurs et deux totaux. Le bon numérateur est aussi souvent le plus petit que le plus grand (`petit`). Avant, la bonne était presque toujours la seule dont le total manquait dans l'énoncé (84 %).
 - Et ensuite ? : deux suites croisées demandent sept nombres montrés, sinon deux réponses se défendent. Les motifs de gommettes sont montrés deux fois en entier, et les quatre choix croisent deux formes et deux couleurs déjà vues : une seule des deux ne suffit pas.
 - `expliquer` : dans les jeux de logique, le joueur formule la règle avant de la lire. Jamais de points. Ne pas l'ajouter à L'atelier de calcul : la méta-analyse sur les exemples résolus y trouve un effet négatif.
 - Un calcul raté au Sprint est gardé dans `S.rates` et revient jusqu'à trois réussites espacées.
@@ -88,7 +91,6 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 
 ## À améliorer
 
-- Les chances : entre deux paliers (niveaux 4 à 7, 8 à 11, 12 à 15), la difficulté ne change presque pas.
 - Les voisins : à partir du niveau 7, une seule énigme fait encore toute la note (environ 73 points en moyenne pour un joueur simulé stable, 66 avant les changements du 28/12/2026).
 - Durée réelle de la séance à comparer aux durées simulées, à partir de `j.duree`.
 
@@ -133,7 +135,7 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 - Lecteur d'écran : une gommette dit sa forme et sa couleur (`nomGommette`), une case de La matrice aussi son nombre et son fond (`FONDS`). Nouvelle couleur dans `C` : l'ajouter à `NOM_COULEUR`.
 - Un chiffre tapé se lit avec `chiffre(e)`, jamais `e.key` : sur un clavier français, la rangée du haut donne « & é " » sans Maj.
 - La façon de compter les points est annoncée : `points` dans `JEUX` (une ligne courte avant la partie) ou sur l'écran de règle du jeu.
-- Au clavier : une touche qui répond appelle `e.preventDefault()`, sinon elle s'écrit dans le champ suivant. Un écran redessiné après un clic replace le focus (`viser`, dans Les voisins).
+- Au clavier : une touche qui répond appelle `e.preventDefault()`, sinon elle s'écrit dans le champ suivant. Un écran redessiné après un clic replace le focus (`viser`, dans Les voisins). Le chemin se joue avec les flèches et Entrée.
 - Prénoms dans une phrase : `deNom` et `queNom`, jamais « de » ou « que » écrits à la main.
 - Sur téléphone, « Jouer » et « Vérifier » restent fixés en bas de l'écran.
 - Les voisins, à cinq maisons : six lettres au plus pour un prénom ou un animal (`BETES`), sinon le mot est coupé sur téléphone.

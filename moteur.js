@@ -192,8 +192,11 @@ class Partie {
   }
   armer(m) { m.t = Date.now(); m.id = setTimeout(() => { this.minuteurs.delete(m); if (this.vivante) m.f(); }, m.reste); }
   pauser() { if (debutPause) return; debutPause = Date.now(); this.minuteurs.forEach(m => { clearTimeout(m.id); m.reste = Math.max(0, m.reste - (debutPause - m.t)); }); }
-  relancer() { if (!debutPause) return; tempsPause += Date.now() - debutPause; debutPause = 0; if (this.vivante) this.minuteurs.forEach(m => this.armer(m)); }
+  relancer() { if (!debutPause) return; tempsPause += Date.now() - debutPause; debutPause = 0; if (this.vivante) { this.minuteurs.forEach(m => this.armer(m)); this.coupe?.(); } }
   attendre(ms) { return new Promise(r => this.minuteur(ms, r)); }
+  /* Comme attendre, pour ce qu'il faut mémoriser. Renvoie vrai si une pause l'a coupé : le joueur a pu répéter ou noter
+     ce qu'il avait vu, il faut alors montrer autre chose. */
+  montrer(ms) { return new Promise(r => { const fin = v => { this.coupe = null; r(v); }, annuler = this.minuteur(ms, () => fin(false)); this.coupe = () => { annuler(); fin(true); }; }); }
   /* Promesse résolue par le joueur, ignorée si la partie est quittée. */
   joueur(f) { return new Promise(r => f(v => { if (this.vivante) { this.touches = null; r(v); } })); }
   /* Tirage sans répétition dans une même partie. cles(x) liste ce qui ne doit pas revenir, du plus important

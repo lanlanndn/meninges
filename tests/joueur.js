@@ -19,6 +19,8 @@ window.simuler = (acc, lent) => {
   P.eclair = P.attendre;
   const attendre = P.attendre;
   P.attendre = function (ms) { if (ms > 1000 && typeof this.solution === 'boolean' && this.zone.querySelector('.ecran-deja') && this.solution === ok()) this.zone.querySelector('.btn').click(); return attendre.call(this, ms); };
+  /* Déjà vu : on appuie pendant que la gommette est montrée. */
+  P.montrer = function (ms) { return P.attendre.call(this, ms).then(() => false); };
   P.observer = function (ms, bouton) { const b = bouton && h('button', { class: 'btn' }, bouton); if (b) this.zone.append(b); mesurer(); b?.remove(); V += ms * .75; return Promise.resolve(); };
   P.continuer = function (t = 'Continuer') { const b = h('button', { class: 'btn' }, t); this.zone.append(b); mesurer(); b.remove(); plus(4); return Promise.resolve(); };
   const choix = P.choix;
