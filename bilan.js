@@ -51,7 +51,7 @@ async function passerBilan() {
   for (const [vrai, f] of melange(SYLLOGISMES)) {
     const l = f(...tirer(INVENTES, 3), pioche(PRENOMS.flat())); p.consigne('La conclusion est-elle certaine ?'); p.solution = vrai ? 'Oui, certaine' : 'Non, pas forcément';
     vider(p.zone, h('ul', { class: 'faits' }, l.map((t, i) => h('li', { class: i === 2 ? 'donc' : '' }, t))));
-    const r = await p.joueur(ok => { const o = ['Oui, certaine', 'Non, pas forcément']; p.touches = e => { if (o[+e.key - 1]) ok(o[+e.key - 1]); }; p.zone.append(h('div', { class: 'choixs' }, o.map(x => h('button', { class: 'choix', onclick: () => ok(x) }, x)))); });
+    const r = await p.joueur(ok => { const o = ['Oui, certaine', 'Non, pas forcément']; p.touches = e => { const c = +chiffre(e) - 1; if (o[c]) ok(o[c]); }; p.zone.append(h('div', { class: 'choixs' }, o.map(x => h('button', { class: 'choix', onclick: () => ok(x) }, x)))); });
     son.clic(); if (r === p.solution) logique++; p.pionsEl.children[p.n++].className = 'vu';
   }
 

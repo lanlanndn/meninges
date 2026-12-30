@@ -56,7 +56,7 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 - Difficulté pendant la partie (`rythme`) dans Et ensuite ?, La matrice, Les chances et Les voisins (niveaux 1 à 3 seulement, une seule énigme ensuite) : à partir de deux réussites d'affilée, chaque réussite durcit la question suivante, une erreur l'allège. Appeler `ry.niveau()` une fois par question, `ry.noter(score)` après, et renvoyer `durci: ry.durci()` : `noter` en tient compte, pour ne pas punir des questions plus dures.
 - Un indice plafonne la réponse à 60 points (`AVEC_INDICE`).
 - Les voisins : deux énigmes jusqu'au niveau 6 (du niveau 4 au niveau 6, la seconde seulement après moins de 60 secondes de réflexion, `SECONDE`). Le temps nuance la note : 100 points jusqu'à la moitié du temps, puis jusqu'à 80 (`pointsVoisins`). Avec une seule énigme, le jeu renvoie `poids: .6` : le niveau bouge moins et sans `elan`.
-- Le jongleur : la part de calculs justes multiplie la note (40 % des points au niveau du hasard, plein tarif dès 90 %).
+- Le jongleur : la part de calculs justes multiplie la note (40 % des points au niveau du hasard, plein tarif dès 90 %). Une lettre de plus aux niveaux impairs, des calculs plus durs aux niveaux pairs (`jongle`). Chaque série réussie ajoute une lettre ; `durci` compte deux niveaux par lettre, sinon dépasser son niveau faisait redescendre.
 - `BUDGET` limite la durée de Et ensuite ?, de La matrice et des Chances ; Les voisins a sa propre limite de temps. Le temps passé dans `expliquer` ne compte pas (`tempsJoue`) : écrire sa règle ne doit jamais coûter une question.
 - Et ensuite ? : `regles` va de la plus simple à la plus difficile, et chaque niveau y prend une tranche différente. Ajouter une règle à sa place, puis revoir les tranches : deux niveaux de suite ne doivent jamais proposer les mêmes règles.
 - Les voisins : le nombre de possibilités ne baisse jamais d'un niveau au suivant. Aux niveaux 1 et 2, un indice donne directement une maison. Trois essais, annoncés ; revérifier la même réponse n'en coûte pas.
@@ -80,9 +80,10 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 - Technique acquise après 3 parties à 80 points ou plus (`ACQUISE`).
 - La technique du jour est fixée dans `j.atelier` dès l'ouverture de la journée, pour annoncer le besoin à l'accueil. `choisirAtelier` : technique ratée, puis nouvelle, puis la moins acquise. `S.ateliers` retient ce qui a été exercé à l'atelier ; voir la carte d'une technique dans un autre jeu ne compte pas.
 - Atelier de mémoire : exemple, essai guidé, essai seul, deux choix de technique qui servent de détour, puis rappel. Score : 20 % guidé, 20 % choix, 60 % rappel seul. `fam` empêche deux techniques qui conviennent toutes les deux d'être proposées ensemble.
-- L'atelier de calcul enseigne les techniques de `TOURS` : trois ouvertes au niveau 1, puis une par niveau (`TECH_JEU.atelier`). Dans la partie mélangée, une technique qui marche aussi ne doit jamais servir de leurre (`marche`). Si `gen` ne produit que des calculs où une autre technique convient aussi, `calculPour` n'en trouve aucun de valable : vérifier chaque ajout.
+- L'atelier de calcul enseigne les techniques de `TOURS` : trois ouvertes au niveau 1, puis une par niveau (`TECH_JEU.atelier`). Les nombres grandissent à chaque niveau (`au` dans `gen(n)`), avec au moins sept calculs différents par technique. L'exemple montre le geste puis la raison (`pq`). Si `gen` ne produit que des calculs où une autre technique convient aussi, `calculPour` n'en trouve aucun de valable : vérifier chaque ajout.
+- L'atelier de calcul, partie mélangée : on choisit le calcul plus simple qui donne le même résultat, jamais un nom de technique (le signe du calcul le donnait : 100 % aux trois premiers niveaux). `PLUS_SIMPLE` donne, pour le début et la fin du calcul, le bon morceau puis des erreurs classiques, certaines plus grandes et d'autres plus petites ; `simplifier` les croise en quatre choix et écarte ceux qui tombent juste.
 - L'atelier de calcul : les quatre questions de choix portent sur la technique du jour et trois autres, connues d'abord, puis ouvertes à ce niveau. Au tout début, celle du jour revient deux fois, jamais d'affilée.
-- Ajouter une technique à l'atelier : `TECH`, `TECH_JEU.memo` ou `.atelier`, un seul besoin dans `BESOINS`, puis `MEMO` (mémoire) ou `TOURS` et `SITUATIONS` (calcul).
+- Ajouter une technique à l'atelier : `TECH`, `TECH_JEU.memo` ou `.atelier`, un seul besoin dans `BESOINS`, puis `MEMO` (mémoire) ou `TOURS`, `PLUS_SIMPLE` et `SITUATIONS` (calcul).
 - `ACHATS` n'a aucun article commun avec `COURSES`, et les mots étrangers sont en italien, pour ne brouiller ni le message du jour ni Le carnet.
 
 ## À améliorer
@@ -130,6 +131,8 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 - Pas d'emoji comme icône, pas de dégradé dans le texte, pas de petit surtitre au-dessus des titres.
 - Contraste d'au moins 4,5, focus visible, clavier utilisable, `prefers-reduced-motion` respecté.
 - Lecteur d'écran : une gommette dit sa forme et sa couleur (`nomGommette`), une case de La matrice aussi son nombre et son fond (`FONDS`). Nouvelle couleur dans `C` : l'ajouter à `NOM_COULEUR`.
+- Un chiffre tapé se lit avec `chiffre(e)`, jamais `e.key` : sur un clavier français, la rangée du haut donne « & é " » sans Maj.
+- La façon de compter les points est annoncée : `points` dans `JEUX` (une ligne courte avant la partie) ou sur l'écran de règle du jeu.
 - Au clavier : une touche qui répond appelle `e.preventDefault()`, sinon elle s'écrit dans le champ suivant. Un écran redessiné après un clic replace le focus (`viser`, dans Les voisins).
 - Prénoms dans une phrase : `deNom` et `queNom`, jamais « de » ou « que » écrits à la main.
 - Sur téléphone, « Jouer » et « Vérifier » restent fixés en bas de l'écran.

@@ -244,7 +244,7 @@ async function jeuCoup(p, n) {
   const paire = [['lune', C.violet], ['goutte', C.violet]], NBL = n < 4 ? 0 : n < 8 ? 7 : 23; let place = -1;
   p.manches(T);
   p.consigne('Une gommette au centre, une étoile autour. Les deux en un éclair.');
-  vider(p.zone, h('p', { class: 'regle' }, 'Fixe le point au milieu et garde les yeux dessus. Tu répondras juste après : lune ou goutte, puis où était l’étoile.')); await p.continuer('Je suis prêt');
+  vider(p.zone, h('p', { class: 'regle' }, 'Fixe le point au milieu et garde les yeux dessus. Tu répondras juste après : lune ou goutte, puis où était l’étoile.'), h('p', { class: 'info' }, 'Les deux justes : 100 points. Une seule : 40. L’image passe plus vite après chaque réussite, plus lentement après une erreur.')); await p.continuer('Je suis prêt');
   const pos = (a, r) => `left:${50 + r * Math.cos(a)}%;top:${50 + r * Math.sin(a)}%`, angle = i => i * Math.PI / 4;
   for (let m = 0; m < T; m++) {
     /* Seize combinaisons pour douze éclairs : aucune ne revient, et l'étoile change toujours de place. */
@@ -259,7 +259,7 @@ async function jeuCoup(p, n) {
     vider(sc, Array.from({ length: 60 }, () => h('i', { class: 'bruit', style: `left:${rnd(0, 96)}%;top:${rnd(0, 96)}%;rotate:${rnd(0, 90)}deg` })));
     await p.attendre(260);
     vider(sc); p.consigne('Qu’y avait-il au centre ?');
-    const r1 = await p.joueur(ok => { p.touches = e => { if (e.key === '1' || e.key === '2') ok(+e.key - 1); }; sc.append(h('div', { class: 'deux' }, paire.map((g, i) => h('button', { class: 'choix', onclick: () => ok(i) }, gommette(...g))))); });
+    const r1 = await p.joueur(ok => { p.touches = e => { const c = +chiffre(e); if (c === 1 || c === 2) ok(c - 1); }; sc.append(h('div', { class: 'deux' }, paire.map((g, i) => h('button', { class: 'choix', onclick: () => ok(i) }, gommette(...g))))); });
     p.consigne('Où était l’étoile ?');
     const r2 = await p.joueur(ok => vider(sc, Array.from({ length: 8 }, (_, i) => h('button', { class: 'pt cible-pt', style: pos(angle(i), 44), 'aria-label': ['droite', 'bas droite', 'bas', 'bas gauche', 'gauche', 'haut gauche', 'haut', 'haut droite'][i], onclick: () => ok(i) }))));
     const a = r1 === c, b = r2 === o, bon = a && b, s = bon ? 100 : a || b ? 40 : 0;
@@ -288,8 +288,8 @@ function operation(n) {
 const memeCalcul = t => { const m = t.match(/^(\d+) ([+×]) (\d+)$/); return m ? [m[1], m[3]].sort().join(m[2]) : t; };
 async function jeuSprint(p, n) {
   p.manches(0); p.consigne('Soixante secondes. Tape la réponse, elle se valide toute seule.');
-  vider(p.zone, enonce('Prêt ?')); await p.continuer('C’est parti');
-  const fin = horloge() + 60000, but = Math.min(15, 11 + n); let justes = 0, faux = 0, clos = false; const rates = [];
+  const but = Math.min(15, 11 + n); vider(p.zone, enonce('Prêt ?'), h('p', { class: 'info' }, `${but} bonnes réponses donnent 100 points. Chaque erreur en retire 4.`)); await p.continuer('C’est parti');
+  const fin = horloge() + 60000; let justes = 0, faux = 0, clos = false; const rates = [];
   p.jauger(60000);
   const cpt = h('p', { class: 'info' }, '0 bonne réponse'), op = h('div', { class: 'gros calcul' }), aide = h('p', { class: 'flash', 'aria-live': 'polite' }, '\u00a0');
   const haut = [op, aide], sonne = new Promise(r => p.minuteur(60000, () => { clos = true; r(null); }));
@@ -320,16 +320,19 @@ async function jeuSprint(p, n) {
 
 
 /* Le jongleur : empan complexe, vérifier un calcul tout en retenant des lettres. */
+/* Une lettre de plus aux niveaux impairs, des calculs plus durs aux niveaux pairs : chaque niveau change quelque chose. */
+const CALCULS_JONGLEUR = [[[2, 5], [2, 5], [1, 5]], [[2, 5], [2, 5], [1, 9]], [[2, 9], [2, 5], [1, 9]], [[2, 9], [2, 9], [1, 9]], [[3, 9], [3, 9], [2, 15]], [[3, 11], [3, 9], [2, 19]], [[4, 12], [4, 9], [5, 29]], [[6, 12], [6, 9], [11, 39]]];
+const jongle = n => ({ k: borne(1 + Math.ceil(n / 2), 2, 9), calculs: CALCULS_JONGLEUR[Math.floor(n / 2)] });
 function egalite(n, vrai) {
-  const a = rnd(2, n < 5 ? 5 : 9), b = rnd(2, n < 8 ? 5 : 9), c = rnd(1, n < 3 ? 5 : 9), plus = Math.random() < .5 || a * b <= c, v = plus ? a * b + c : a * b - c;
+  const [a, b, c] = jongle(n).calculs.map(x => rnd(...x)), plus = Math.random() < .5 || a * b <= c, v = plus ? a * b + c : a * b - c;
   return { t: `${a} × ${b} ${plus ? '+' : '−'} ${c} = ${vrai ? v : v + pioche([-2, -1, 1, 2].filter(d => v + d >= 0))} ?`, vrai, paire: [a, b].sort().join('×'), calcul: `${[a, b].sort().join('×')}${plus}${c}` };
 }
 async function jeuJongleur(p, n) {
-  const LET = [...'FHJKLNPQRSTY'], scores = [], rates = []; let k = borne(1 + Math.ceil(n / 2), 2, 8), max = 0, vus = 0, bons = 0;
+  const LET = [...'FHJKLNPQRSTY'], scores = [], rates = []; const depart = jongle(n).k; let k = depart, ecart = 0, max = 0, vus = 0, bons = 0;
   const N = k > 6 ? 2 : 3; p.manches(N);
   for (let m = 0; m < N; m++) {
     /* Autant de calculs justes que de faux, dans le désordre. */
-    const l = tirer(LET, k), vf = melange(Array.from({ length: k }, (_, i) => (i + m) % 2 === 0)); let justes = 0; p.solution = { l };
+    const l = tirer(LET, k), vf = melange(Array.from({ length: k }, (_, i) => (i + m) % 2 === 0)); let justes = 0; ecart += (k - depart) * 2; p.solution = { l };
     for (let i = 0; i < k; i++) {
       const e = p.inedit(() => egalite(n, vf[i]), x => [x.calcul, x.paire]); p.solution = { l, vrai: e.vrai };
       p.consigne('Le calcul est-il juste ?'); vider(p.zone, h('div', { class: 'gros calcul' }, e.t));
@@ -350,7 +353,8 @@ async function jeuJongleur(p, n) {
   }
   /* Répondre au hasard donne la moitié des calculs justes : à ce niveau, il ne reste que 40 % des points. Plein tarif dès 90 %. */
   const calculs = borne((bons / vus - .5) / .4, 0, 1);
-  return { score: Math.round(moyenne(scores) * (.4 + .6 * calculs)), detail: `${max ? `Jusqu’à ${max} lettres retenues en calculant` : 'Lettres à retravailler'}, ${bons} calculs justes sur ${vus}`, m: max || null, tech: plusFrequent(rates) };
+  /* Une lettre de plus vaut deux niveaux : réussir au-dessus de son niveau ne doit pas faire redescendre. */
+  return { durci: ecart / N, score: Math.round(moyenne(scores) * (.4 + .6 * calculs)), detail: `${max ? `Jusqu’à ${max} lettres retenues en calculant` : 'Lettres à retravailler'}, ${bons} calculs justes sur ${vus}`, m: max || null, tech: plusFrequent(rates) };
 }
 
 /* ================= LOGIQUE ================= */
@@ -653,49 +657,75 @@ async function jeuCarnet(p, n) {
    marche(op, a, b) dit si la technique s'applique : elle ne sert alors jamais de leurre. */
 const calc = (op, a, b, r, pas) => ({ op, a, b, r, pas, t: op === '%' ? `${a} % de ${b}` : `${a} ${op} ${b}` });
 const lun = (a, b, f) => f(a) || f(b);
+/* Les nombres grandissent à chaque niveau : du premier au dernier, au(n, a, b) va de a à b. pq : pourquoi la technique est juste. */
+const au = (n, a, b) => Math.round(a + (b - a) * (n - 1) / (NIVEAU_MAX - 1));
 const TOURS = {
-  dizaine: { gen: () => { const a = 10 * rnd(2, 8) + rnd(7, 9), k = 10 - a % 10, b = 10 * rnd(1, 4) + rnd(k + 1, 9); return calc('+', a, b, a + b, [[`${a} + ${k}`, a + k], [`${b} − ${k}`, b - k], [`${a + k} + ${b - k}`, a + b]]); }, marche: op => op === '+' },
-  decaler: { gen: () => { const b = 10 * rnd(1, 6) + rnd(7, 9), k = 10 - b % 10, a = 10 * (Math.floor(b / 10) + rnd(2, 5)) + rnd(1, 6); return calc('−', a, b, a - b, [[`${b} + ${k}`, b + k], [`${a} + ${k}`, a + k], [`${a + k} − ${b + k}`, a - b]]); }, marche: op => op === '−' },
-  fois5: { gen: () => { const a = 2 * rnd(7, 44); return calc('×', a, 5, a * 5, [[`${a} × 10`, a * 10], [`${a * 10} ÷ 2`, a * 5]]); }, marche: (op, a, b) => op === '×' && lun(a, b, x => x === 5) },
-  fois9: { gen: () => { const a = rnd(12, 38); return calc('×', a, 9, a * 9, [[`${a} × 10`, a * 10], [`${a * 10} − ${a}`, a * 9]]); }, marche: (op, a, b) => op === '×' && lun(a, b, x => x === 9) },
-  doubler: { gen: () => { const a = rnd(13, 48), b = pioche([4, 4, 8]); return calc('×', a, b, a * b, [[`${a} × 2`, a * 2], [`${a * 2} × 2`, a * 4], ...(b === 8 ? [[`${a * 4} × 2`, a * 8]] : [])]); }, marche: (op, a, b) => op === '×' && lun(a, b, x => x === 4 || x === 8) },
-  decouper: { gen: () => { const q = pioche([3, 6, 7]), u = rnd(2, 8), d = 10 * rnd(2, 8), g = d + u; return calc('×', q, g, q * g, [[`${q} × ${d}`, q * d], [`${q} × ${u}`, q * u], [`${q * d} + ${q * u}`, q * g]]); }, marche: op => op === '×' },
-  onze: { gen: () => { const a = rnd(13, 87); return calc('×', a, 11, a * 11, [[`${a} × 10`, a * 10], [`${a * 10} + ${a}`, a * 11]]); }, marche: (op, a, b) => op === '×' && lun(a, b, x => x === 11) },
-  div5: { gen: () => { const r = rnd(13, 88), a = r * 5; return calc('÷', a, 5, r, [[`${a} × 2`, a * 2], [`${a * 2} ÷ 10`, r]]); }, marche: op => op === '÷' },
-  dix: { gen: () => { const b = 20 * rnd(2, 14), q = pioche([15, 20, 30]), d = b / 10; return calc('%', q, b, q * b / 100, [[`10 % de ${b}`, d], ...(q === 15 ? [[`${d} ÷ 2`, d / 2], [`${d} + ${d / 2}`, d * 1.5]] : [[`${d} × ${q / 10}`, d * q / 10]])]); }, marche: op => op === '%' },
-  rond: { gen: () => { const m = 10 * rnd(2, 6), s = pioche([-1, 1]), a = m + s, b = pioche([3, 6, 7]); return calc('×', a, b, a * b, [[`${m} × ${b}`, m * b], [`${m * b} ${s > 0 ? '+' : '−'} ${b}`, a * b]]); }, marche: (op, a, b) => op === '×' && lun(a, b, x => x > 18 && (x % 10 === 9 || x % 10 === 1)) },
-  vingtcinq: { gen: () => { const a = 4 * rnd(3, 22); return calc('×', a, 25, a * 25, [[`${a} ÷ 4`, a / 4], [`${a / 4} × 100`, a * 25]]); }, marche: (op, a, b) => op === '×' && lun(a, b, x => x === 25) },
-  moitie: { gen: () => { const a = 2 * rnd(6, 9), b = pioche([15, 35, 45]); return calc('×', a, b, a * b, [[`${a} ÷ 2`, a / 2], [`${b} × 2`, b * 2], [`${a / 2} × ${b * 2}`, a * b]]); }, marche: (op, a, b) => op === '×' && a !== b && [[a, b], [b, a]].some(([x, y]) => x % 2 === 0 && y % 10 === 5 && y > 5 && y !== 25) },
-  carre5: { gen: () => { const d = rnd(2, 9), a = d * 10 + 5; return calc('×', a, a, a * a, [[`${d} × ${d + 1}`, d * (d + 1)], [`Écris ${d * (d + 1)}, puis 25 à la suite`, a * a]]); }, marche: (op, a, b) => op === '×' && a === b && a % 10 === 5 },
-  echange: { gen: () => { const b = pioche([25, 50]), a = b === 25 ? 4 * pioche([3, 4, 6, 7, 8, 9, 11, 12]) : 2 * pioche([7, 8, 9, 11, 12, 13, 14, 16, 17, 18, 19]); return calc('%', a, b, a * b / 100, [[`${a} % de ${b}, c’est ${b} % de`, a], [b === 25 ? `${a} ÷ 4` : `${a} ÷ 2`, a * b / 100]]); }, marche: op => op === '%' },
-  autour: { gen: () => { const m = 10 * rnd(2, 6), d = rnd(1, 3); return calc('×', m - d, m + d, m * m - d * d, [[`${m} × ${m}`, m * m], [`${d} × ${d}`, d * d], [`${m * m} − ${d * d}`, m * m - d * d]]); }, marche: (op, a, b) => op === '×' && a !== b && (a + b) % 20 === 0 && Math.abs(a - b) <= 6 },
+  dizaine: { pq: () => 'Ce que tu ajoutes à un nombre, tu le retires à l’autre.', gen: n => { const a = 10 * rnd(2, au(n, 4, 12)) + rnd(7, 9), k = 10 - a % 10, b = 10 * rnd(1, au(n, 2, 9)) + rnd(k + 1, 9); return calc('+', a, b, a + b, [[`${a} + ${k}`, a + k], [`${b} − ${k}`, b - k], [`${a + k} + ${b - k}`, a + b]]); }, marche: op => op === '+' },
+  decaler: { pq: () => 'Les deux nombres augmentent d’autant : l’écart entre eux reste le même.', gen: n => { const b = 10 * rnd(1, au(n, 3, 9)) + rnd(7, 9), k = 10 - b % 10, a = 10 * (Math.floor(b / 10) + rnd(2, au(n, 3, 9))) + rnd(1, 6); return calc('−', a, b, a - b, [[`${b} + ${k}`, b + k], [`${a} + ${k}`, a + k], [`${a + k} − ${b + k}`, a - b]]); }, marche: op => op === '−' },
+  fois5: { pq: () => '5, c’est la moitié de 10.', gen: n => { const a = 2 * rnd(7, au(n, 24, 90)); return calc('×', a, 5, a * 5, [[`${a} × 10`, a * 10], [`${a * 10} ÷ 2`, a * 5]]); }, marche: (op, a, b) => op === '×' && lun(a, b, x => x === 5) },
+  fois9: { pq: x => `9 fois ${x.a}, c’est 10 fois ${x.a}, moins une fois.`, gen: n => { const a = rnd(12, au(n, 28, 88)); return calc('×', a, 9, a * 9, [[`${a} × 10`, a * 10], [`${a * 10} − ${a}`, a * 9]]); }, marche: (op, a, b) => op === '×' && lun(a, b, x => x === 9) },
+  doubler: { pq: x => x.b === 8 ? '8, c’est 2 × 2 × 2.' : '4, c’est 2 × 2.', gen: n => { const a = rnd(13, au(n, 30, 70)), b = pioche([4, 4, 8]); return calc('×', a, b, a * b, [[`${a} × 2`, a * 2], [`${a * 2} × 2`, a * 4], ...(b === 8 ? [[`${a * 4} × 2`, a * 8]] : [])]); }, marche: (op, a, b) => op === '×' && lun(a, b, x => x === 4 || x === 8) },
+  decouper: { pq: x => `${x.b}, c’est ${x.b - x.b % 10} et ${x.b % 10} : tu multiplies les deux parts.`, gen: n => { const q = pioche([3, 6, 7]), u = rnd(2, 8), d = 10 * rnd(2, au(n, 4, 9)), g = d + u; return calc('×', q, g, q * g, [[`${q} × ${d}`, q * d], [`${q} × ${u}`, q * u], [`${q * d} + ${q * u}`, q * g]]); }, marche: op => op === '×' },
+  onze: { pq: x => `11 fois ${x.a}, c’est 10 fois ${x.a}, plus une fois.`, gen: n => { const a = rnd(13, au(n, 45, 95)); return calc('×', a, 11, a * 11, [[`${a} × 10`, a * 10], [`${a * 10} + ${a}`, a * 11]]); }, marche: (op, a, b) => op === '×' && lun(a, b, x => x === 11) },
+  div5: { pq: () => 'Dans 10, il y a deux fois 5. Diviser par 5, c’est doubler puis diviser par 10.', gen: n => { const r = rnd(13, au(n, 45, 150)), a = r * 5; return calc('÷', a, 5, r, [[`${a} × 2`, a * 2], [`${a * 2} ÷ 10`, r]]); }, marche: op => op === '÷' },
+  dix: { pq: x => x.a === 15 ? '15 %, c’est 10 % et la moitié de 10 %.' : `${x.a} %, c’est ${x.a / 10} fois 10 %.`, gen: n => { const b = 20 * rnd(2, au(n, 8, 30)), q = pioche(n < 8 ? [15, 20, 30] : [15, 20, 30, 40, 60]), d = b / 10; return calc('%', q, b, q * b / 100, [[`10 % de ${b}`, d], ...(q === 15 ? [[`${d} ÷ 2`, d / 2], [`${d} + ${d / 2}`, d * 1.5]] : [[`${d} × ${q / 10}`, d * q / 10]])]); }, marche: op => op === '%' },
+  rond: { pq: x => x.a % 10 === 9 ? `Avec ${x.a + 1}, tu comptes ${x.b} une fois de trop.` : `Avec ${x.a - 1}, il manque une fois ${x.b}.`, gen: n => { const m = 10 * rnd(2, au(n, 4, 9)), s = pioche([-1, 1]), a = m + s, b = pioche([3, 6, 7]); return calc('×', a, b, a * b, [[`${m} × ${b}`, m * b], [`${m * b} ${s > 0 ? '+' : '−'} ${b}`, a * b]]); }, marche: (op, a, b) => op === '×' && lun(a, b, x => x > 18 && (x % 10 === 9 || x % 10 === 1)) },
+  vingtcinq: { pq: () => '25, c’est le quart de 100.', gen: n => { const a = 4 * rnd(3, au(n, 12, 40)); return calc('×', a, 25, a * 25, [[`${a} ÷ 4`, a / 4], [`${a / 4} × 100`, a * 25]]); }, marche: (op, a, b) => op === '×' && lun(a, b, x => x === 25) },
+  moitie: { pq: () => 'Deux fois moins d’un côté, deux fois plus de l’autre : le produit reste le même.', gen: n => { const a = pioche([12, 14, 16, 18, 22, 24, 26, 28].slice(0, au(n, 4, 8))), b = pioche(n < 10 ? [15, 35, 45] : [15, 35, 45, 55]); return calc('×', a, b, a * b, [[`${a} ÷ 2`, a / 2], [`${b} × 2`, b * 2], [`${a / 2} × ${b * 2}`, a * b]]); }, marche: (op, a, b) => op === '×' && a !== b && [[a, b], [b, a]].some(([x, y]) => x % 2 === 0 && y % 10 === 5 && y > 5 && y !== 25) },
+  carre5: { pq: x => `${x.a} × ${x.a}, c’est ${x.a - 5} × ${x.a + 5}, plus 5 × 5.`, gen: n => { const d = rnd(3, au(n, 9, 11)), a = d * 10 + 5; return calc('×', a, a, a * a, [[`${d} × ${d + 1}`, d * (d + 1)], [`Écris ${d * (d + 1)}, puis 25 à la suite`, a * a]]); }, marche: (op, a, b) => op === '×' && a === b && a % 10 === 5 },
+  echange: { pq: () => 'Dans les deux sens, tu multiplies les deux nombres, puis tu divises par 100.', gen: n => { const b = pioche([25, 50]), a = b === 25 ? 4 * pioche([3, 4, 6, 7, 8, 9, 11, 12, 13, 14, 16, 17, 18].slice(0, au(n, 6, 13))) : 2 * pioche([7, 8, 9, 11, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 24, 26, 27].slice(0, au(n, 8, 17))); return calc('%', a, b, a * b / 100, [[`${a} % de ${b}, c’est ${b} % de`, a], [b === 25 ? `${a} ÷ 4` : `${a} ÷ 2`, a * b / 100]]); }, marche: op => op === '%' },
+  autour: { pq: x => { const m = (x.a + x.b) / 2, d = (x.b - x.a) / 2; return `${x.a} × ${x.b}, c’est (${m} − ${d}) × (${m} + ${d}). Les ${d} fois ${m} ajoutés et retirés s’annulent.`; }, gen: n => { const m = 10 * rnd(2, au(n, 5, 9)), d = rnd(1, 3); return calc('×', m - d, m + d, m * m - d * d, [[`${m} × ${m}`, m * m], [`${d} × ${d}`, d * d], [`${m * m} − ${d * d}`, m * m - d * d]]); }, marche: (op, a, b) => op === '×' && a !== b && (a + b) % 20 === 0 && Math.abs(a - b) <= 6 },
 };
 /* Un calcul où cette technique est bien la plus naturelle : aucune autre, plus précise, ne convient. */
-function calculPour(t) {
+function calculPour(t, n) {
   const memes = { dix: ['echange'], echange: ['dix'] }[t] || [];
-  for (let k = 0; ; k++) { const x = TOURS[t].gen(); if (k > 300 || Object.keys(TOURS).every(u => u === t || u === 'decouper' || memes.includes(u) || !TOURS[u].marche(x.op, x.a, x.b))) return x; }
+  for (let k = 0; ; k++) { const x = TOURS[t].gen(n); if (k > 300 || Object.keys(TOURS).every(u => u === t || u === 'decouper' || memes.includes(u) || !TOURS[u].marche(x.op, x.a, x.b))) return x; }
 }
-function leurresTech(t, x) {
-  const l = melange(Object.keys(TOURS).filter(u => u !== t && !TOURS[u].marche(x.op, x.a, x.b))), proche = u => TOURS[u].gen().op === x.op ? 0 : 1;
-  return l.map(u => [proche(u), u]).sort((a, b) => a[0] - b[0]).slice(0, 2).map(y => y[1]);
+/* Le calcul plus simple qui remplace celui de l'énoncé, en deux morceaux : pour chacun, le bon puis les erreurs classiques. */
+const PLUS_SIMPLE = {
+  dizaine: ({ a, b }) => { const k = 10 - a % 10; return [[a + k, a + k + 10, a + k - 10, a], [`+ ${b - k}`, `+ ${b}`, `+ ${b + k}`, `+ ${b - k - 1}`, `+ ${Math.max(1, b - k - 10)}`]]; },
+  decaler: ({ a, b }) => { const k = 10 - b % 10; return [[a + k, a, a - k, a + 10], [`− ${b + k}`, `− ${b - 10 + k}`, `− ${b}`, `− ${b + k + 10}`]]; },
+  fois5: ({ a }) => [[a * 10, a * 20, a * 2], ['÷ 2', '÷ 5', '÷ 4', '× 2', '× 5']],
+  fois9: ({ a }) => [[a * 10, a * 10 + 10, a * 10 - 10, a * 11], [`− ${a}`, '− 9', `− ${a * 2}`, `− ${a + 9}`]],
+  doubler: ({ a, b }) => [[a * 2, a * 2 + 2, a * 2 - 2, a + 2], [`× ${b / 2}`, `× ${b}`, `× ${b / 2 + 1}`, `× ${b / 2 - 1}`]],
+  decouper: ({ a, b }) => { const u = b % 10, d = b - u; return [[a * d, d, a * (d + 10), a * (d - 10)], [`+ ${a * u}`, `+ ${u}`, `+ ${a * (u + 1)}`, `+ ${a * (u - 1)}`]]; },
+  onze: ({ a }) => [[a * 10, a * 10 + 10, a * 10 - 10], [`+ ${a}`, '+ 11', `+ ${a * 2}`, `+ ${a + 11}`]],
+  div5: ({ a }) => [[a * 2, a, a * 5, a + 10], ['÷ 10', '÷ 5', '÷ 2', '÷ 20']],
+  dix: ({ a, b }) => { const d = b / 10; return a === 15 ? [[d, d * 2, d + 5, d / 2], [`+ ${d / 2}`, '+ 5', `+ ${d}`, `+ ${d / 2 + 5}`]] : [[d, d * 2, d + 10, d / 2], [`× ${a / 10}`, `× ${a}`, `× ${a / 10 + 1}`, `× ${a / 10 - 1}`]]; },
+  rond: ({ a, b }) => { const s = a % 10 === 1 ? 1 : -1, m = a - s; return [[m * b, (m + 10) * b, (m - 10) * b, m * (b + 1)], [`${s > 0 ? '+' : '−'} ${b}`, `${s > 0 ? '−' : '+'} ${b}`, `${s > 0 ? '+' : '−'} 1`, `${s > 0 ? '+' : '−'} ${b * 2}`]]; },
+  vingtcinq: ({ a }) => [[a / 4, a / 2, a / 4 + 1, a / 4 - 1, a], ['× 100', '× 50', '× 25', '× 200']],
+  moitie: ({ a, b }) => [[a / 2, a, a / 2 + 1, a / 2 - 1], [`× ${b * 2}`, `× ${b}`, `× ${b * 2 + 10}`, `× ${b * 2 - 10}`]],
+  carre5: ({ a }) => { const d = (a - 5) / 10; return [[d * (d + 1) * 100, d * d * 100, (d + 1) * (d + 1) * 100], ['+ 25', '+ 5', '+ 50', '+ 10']]; },
+  echange: ({ a, b }) => [[`${b} %`, `${b / 5 * 2} %`, `${b * 1.5 === 75 ? 75 : 50} %`, '20 %'], [`de ${a}`, `de ${a * 2}`, 'de 100', `de ${a + 10}`]],
+  autour: ({ a, b }) => { const m = (a + b) / 2, d = (b - a) / 2; return [[m * m, (m + 10) * (m + 10), (m - 10) * (m - 10), m * (m + 10)], [`− ${d * d}`, `+ ${d * d}`, `− ${d * 2}`, `− ${d * d + d}`]]; },
+};
+const valeur = s => { const [, a, op, b] = s.match(/^(\d+) (\+|−|×|÷|% de) (\d+)$/); return { '+': +a + +b, '−': a - b, '×': a * b, '÷': a / b, '% de': a * b / 100 }[op]; };
+/* Quatre choix croisés, deux débuts et deux fins : chaque morceau revient deux fois, la bonne réponse ne se voit donc pas à sa forme.
+   Avant, on choisissait un nom de technique, et le signe du calcul le donnait (100 % aux trois premiers niveaux). */
+function simplifier(t, x) {
+  const [L, R] = PLUS_SIMPLE[t](x), bon = `${L[0]} ${R[0]}`;
+  for (;;) {
+    const l = pioche(L.slice(1)), r = pioche(R.slice(1)), faux = [`${l} ${R[0]}`, `${L[0]} ${r}`, `${l} ${r}`];
+    if (new Set([bon, ...faux]).size === 4 && faux.every(s => valeur(s) !== x.r && valeur(s) > 0 && s !== x.t)) return { bon, o: melange([bon, ...faux]) };
+  }
 }
 const lignePas = ([q, r]) => /[+−×÷%]/.test(q) && !/c’est/.test(q) ? `${q} = ${r}` : /c’est/.test(q) ? `${q} ${r}` : `${q} : ${r}`;
 async function jeuAtelier(p, n, t) {
   const solo = [], mixte = [], rates = [], pas = h('ul', { class: 'faits' }), titre = x => h('div', { class: 'gros calcul' }, x.t);
   /* 1. Un exemple résolu, étape par étape. */
   /* Ni le même calcul, ni le même résultat, de l'exemple jusqu'à la dernière question. */
-  const neuf = u => p.inedit(() => calculPour(u), y => [y.t, 'r' + y.r]);
+  const neuf = u => p.inedit(() => calculPour(u, n), y => [y.t, 'r' + y.r]);
   p.manches(0); let x = neuf(t);
-  p.consigne(`${TECH[t].nom} : regarde l’exemple.`); vider(p.zone, titre(x), pas);
-  for (const [i, e] of x.pas.entries()) { pas.append(h('li', {}, lignePas(e))); p.solution = null; await p.continuer(i < x.pas.length - 1 ? 'Étape suivante' : 'À moi'); }
+  p.consigne(`${TECH[t].nom} : regarde l’exemple.`); vider(p.zone, titre(x), h('p', { class: 'geste' }, TECH[t].geste), pas);
+  for (const [i, e] of x.pas.entries()) { pas.append(h('li', {}, lignePas(e))); if (i === x.pas.length - 1) p.zone.append(h('p', { class: 'pourquoi' }, h('b', {}, 'Pourquoi ? '), TOURS[t].pq(x))); p.solution = null; await p.continuer(i < x.pas.length - 1 ? 'Étape suivante' : 'À moi'); }
   /* 2. Le même chemin, guidé. */
   x = neuf(t); vider(pas);
   for (const e of x.pas) {
-    p.consigne('Refais les étapes, une par une.'); const li = h('li', {}, /[+−×÷%]/.test(e[0]) && !/c’est/.test(e[0]) ? `${e[0]} = ?` : `${e[0]} ?`); pas.append(li); vider(p.zone, titre(x), pas); p.solution = String(e[1]);
+    p.consigne('Refais les étapes, une par une. Sans points, pour essayer.'); const li = h('li', {}, /[+−×÷%]/.test(e[0]) && !/c’est/.test(e[0]) ? `${e[0]} = ?` : `${e[0]} ?`); pas.append(li); vider(p.zone, titre(x), pas); p.solution = String(e[1]);
     const ok = +await p.saisir(5) === e[1]; vider(li, lignePas(e)); ok ? son.bon() : son.faux();
     p.zone.lastChild.remove(); if (!ok) await p.verdict(false, `Ici, c’est ${e[1]}.`);
   }
-  /* 3. Trois calculs seul, dont deux dans une situation réelle, puis 4. quatre calculs mélangés où il faut d'abord choisir la technique. */
+  /* 3. Trois calculs seul, dont deux dans une situation réelle, puis 4. quatre calculs mélangés où il faut d'abord reconnaître la technique, sans son nom. */
   p.manches(7);
   const repondre = async (y, u) => {
     vider(p.zone, y.pb ? h('p', { class: 'probleme' }, y.pb) : titre(y)); p.solution = String(y.r);
@@ -709,9 +739,9 @@ async function jeuAtelier(p, n, t) {
   /* Trois autres techniques : les connues d'abord, puis celles ouvertes à ce niveau. Au tout début il n'y en a que deux : celle du jour revient alors une fois, jamais deux fois de suite. */
   const autres = [...melange(connues), ...melange(ouvertes)].slice(0, 3), suite = autres.length < 3 ? [autres[0], t, autres[1], t] : melange([t, ...autres]);
   for (const u of suite) {
-    const y = neuf(u); p.consigne('Quelle technique convient le mieux ?'); vider(p.zone, titre(y)); p.solution = TECH[u].nom;
-    const r = await p.choix(melange([u, ...leurresTech(u, y)]).map(v => TECH[v].nom), TECH[u].nom, z => z, 'mots'), bonne = r === TECH[u].nom;
-    if (bonne) { son.bon(); await p.attendre(500); } else await p.verdict(false, `Plutôt « ${TECH[u].nom} ». ${TECH[u].geste}`);
+    const y = neuf(u), { bon, o } = simplifier(u, y); p.consigne('Quel calcul plus simple donne le même résultat ?'); vider(p.zone, titre(y), h('p', { class: 'info' }, '30 points pour ce choix, 70 pour le résultat.')); p.solution = bon;
+    const r = await p.choix(o, bon), bonne = r === bon;
+    await p.verdict(bonne, bonne ? `Oui : ${TECH[u].nom.toLowerCase()}.` : `C’était ${bon} : ${TECH[u].nom.toLowerCase()}. ${TECH[u].geste}`, bonne ? 900 : 0);
     p.consigne('Et le résultat ?'); const s = (bonne ? 30 : 0) + (await repondre(y, u) ? 70 : 0); if (!bonne) rates.push(u); mixte.push(s); p.manche(s);
   }
   const score = moyenne([...solo, ...mixte]), sues = TECH_JEU.atelier.filter(([u]) => S.tech?.[u]?.ok || (u === t && score >= 80)).length;
@@ -815,7 +845,7 @@ const JEUX = {
   memo: { nom: 'L’atelier de mémoire', d: 'memoire', f: 'carre', c: C.jaune, unite: ['Techniques déjà réussies', 1, 'techniques'], regle: 'Apprends une technique de mémorisation sur un exemple, puis sers-t’en seul.', jouer: (...a) => jeuMemo(...a) },
   coup: { nom: 'Coup d’œil', d: 'vitesse', f: 'etoile', c: C.jaune, unite: ['Temps d’affichage le plus court', -1, 'ms'], regle: 'Une image apparaît en un éclair. Dis ce qu’il y avait au centre, et où était l’étoile.', jouer: jeuCoup },
   sprint: { nom: 'Le sprint', d: 'calcul', f: 'triangle', c: C.rouge, unite: ['Réponses justes en une minute', 1, 'réponses'], regle: 'Une minute de calcul mental. Enchaîne le plus de réponses justes possible.', jouer: jeuSprint },
-  jongleur: { nom: 'Le jongleur', d: 'calcul', f: 'rond', c: C.orange, unite: ['Lettres retenues en calculant', 1, 'lettres'], regle: 'Vérifie un calcul, retiens une lettre, et recommence. À la fin, redonne toutes les lettres.', jouer: jeuJongleur },
+  jongleur: { nom: 'Le jongleur', d: 'calcul', f: 'rond', c: C.orange, unite: ['Lettres retenues en calculant', 1, 'lettres'], regle: 'Vérifie un calcul, retiens une lettre, et recommence. À la fin, redonne toutes les lettres dans l’ordre.', points: 'Série sans faute : 100 points, sinon 45 au plus. Les calculs comptent aussi.', jouer: jeuJongleur },
   atelier: { nom: 'L’atelier de calcul', d: 'calcul', f: 'fleur', c: C.bleu, unite: ['Techniques déjà réussies', 1, 'techniques'], regle: 'Apprends une technique de calcul mental sur un exemple, puis sers-t’en au bon moment.', jouer: jeuAtelier },
   suite: { nom: 'Et ensuite ?', d: 'logique', f: 'goutte', c: C.vert, regle: 'Une suite de nombres, de lettres ou de gommettes suit une règle. Trouve ce qui vient après. De 3 à 6 suites, selon ton rythme.', jouer: jeuSuite },
   matrice: { nom: 'La matrice', d: 'logique', f: 'carre', c: C.violet, regle: 'Forme, couleur, nombre : chacun suit sa propre règle dans la grille. Trouve la case manquante. De 3 à 5 grilles, selon ton rythme.', jouer: jeuMatrice },

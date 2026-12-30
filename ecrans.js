@@ -147,7 +147,7 @@ async function lancer(id, quitter, etapeTxt, voulue) {
   const t = voulue || (estAtelier(id) ? choisirAtelier(id) : choisirTech(id)), b = estAtelier(id) && besoinDe(t);
   let vue = !!b;
   p.consigne(b ? b.nom : J.nom);
-  vider(p.zone, h('div', { class: 'intro avant', style: `--d:${coul}` }, gommette(J.f, J.c, 'geante'), h('p', { class: 'regle' }, b ? b.cas : J.regle), niveauJeu(id), ampoule(t, id, voulue && !b, () => { vue = true; }, etudeJeu(id))));
+  vider(p.zone, h('div', { class: 'intro avant', style: `--d:${coul}` }, gommette(J.f, J.c, 'geante'), h('p', { class: 'regle' }, b ? b.cas : J.regle), J.points && h('p', { class: 'info points-jeu' }, J.points), niveauJeu(id), ampoule(t, id, voulue && !b, () => { vue = true; }, etudeJeu(id))));
   await p.continuer(b ? 'Apprendre la technique' : 'Jouer');
   vider(p.zone); p.engagee = true;
   const r = await J.jouer(p, niveau(id), t);

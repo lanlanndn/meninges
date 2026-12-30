@@ -204,8 +204,56 @@ async function finitions() {
   await lance('matrice', 15); const f = await p.dire(() => ({ q: document.querySelector('.consigne').textContent, c: getComputedStyle(document.querySelector('.mat .trou')).backgroundColor }));
   verif(/fond/.test(f.q) && f.c === 'rgb(255, 255, 255)', 'La matrice : le fond est annoncé, la case à trouver ne ressemble à aucun fond', `${f.q} ${f.c}`); verif(!p.erreurs.length, 'finitions sans erreur', p.erreurs.slice(0, 2).join(' ; '));
 }
+/* ---------- 8. défauts moyens de l'audit n° 2, calcul et vitesse ---------- */
+async function calcul() {
+  const p = await ouvrir(375, 667), essai = async (nom, f) => { try { await f(); } catch (e) { verif(false, nom, e.message); } };
+  await essai('Le jongleur : chaque niveau change les lettres ou les calculs', async () => {
+    const r = await p.dire(() => { const N = Array.from({ length: 15 }, (_, i) => JSON.stringify(jongle(i + 1))); let faux = 0; for (let i = 0; i < 6000; i++) { const vrai = i % 2 === 0, e = egalite(1 + i % 15, vrai), m = e.t.match(/(\d+) × (\d+) ([+−]) (\d+) = (\d+) /), v = m[1] * m[2] + (m[3] === '+' ? 1 : -1) * m[4]; if ((v === +m[5]) !== vrai) faux++; } return { pareils: N.flatMap((x, i) => i && x === N[i - 1] ? [i + 1] : []), lettres: N.map(x => JSON.parse(x).k), faux }; });
+    verif(!r.pareils.length && !r.faux && r.lettres.every((k, i) => !i || k >= r.lettres[i - 1]), 'Le jongleur : chaque niveau change les lettres ou les calculs', `identiques ${r.pareils.join() || 'aucun'}, calculs faux ${r.faux}, lettres ${r.lettres.join(' ')}`);
+  });
+  await essai('L’atelier de calcul : calculs, étapes et choix justes', async () => {
+    const r = await p.dire(() => {
+      const val = s => { let m = s.match(/^(\d+) % de (\d+)$/); if (m) return m[1] * m[2] / 100; m = s.match(/^(\d+) ([+−×÷]) (\d+)$/); const [a, b] = [+m[1], +m[3]]; return { '+': a + b, '−': a - b, '×': a * b, '÷': a / b }[m[2]]; };
+      const fautes = new Set(), taux = {}, moy = [], peu = new Set(), rang = i => o => [...o].sort((a, b) => val(a) - val(b))[i], nbs = s => s.match(/\d+/g);
+      const regles = { 'rang 1': rang(0), 'rang 2': rang(1), 'rang 3': rang(2), 'rang 4': rang(3), 'reprend un nombre': (o, q) => { const c = o.filter(s => nbs(s).some(z => nbs(q).includes(z))); return pioche(c.length ? c : o); }, 'aucun nombre repris': (o, q) => { const c = o.filter(s => !nbs(s).some(z => nbs(q).includes(z))); return pioche(c.length ? c : o); } };
+      for (let n = 1; n <= 15; n++) { for (const u of Object.keys(TOURS)) { const vus = new Set(); for (let i = 0; i < 150; i++) {
+        const x = calculPour(u, n), c = simplifier(u, x); vus.add(x.t);
+        if (val(x.t) !== x.r || x.pas.at(-1)[1] !== x.r || x.r > 99999 || x.pas.some(([q, v]) => !Number.isInteger(v) || (/^\d+( % de| [+−×÷]) \d+$/.test(q) && val(q) !== v))) fautes.add(`${u} ${n} : ${x.t}`);
+        if (!c.o.includes(c.bon) || new Set(c.o).size !== 4 || c.o.filter(y => val(y) === x.r).length !== 1 || val(c.bon) !== x.r) fautes.add(`${u} ${n}, choix : ${c.o.join(' | ')}`);
+        for (const [nom, f] of Object.entries(regles)) { const z = taux[nom] ||= [0, 0]; z[1]++; if (f(c.o, x.t) === c.bon) z[0]++; }
+      } if (vus.size < 7) peu.add(`${u} ${n}`); }
+        /* Hasard bloqué au maximum : le plus grand calcul possible à ce niveau. */
+        const hasard = Math.random; Math.random = () => .999999; moy.push(Object.values(TOURS).reduce((s, T) => s + Math.log(T.gen(n).r), 0) / 15); Math.random = hasard; }
+      return { fautes: [...fautes].slice(0, 4), peu: [...peu], taux: Object.entries(taux).map(([a, [b, c]]) => [a, Math.round(b / c * 100)]), moy: moy.map(x => Math.round(Math.exp(x))), sansPourquoi: Object.keys(TOURS).filter(u => !TOURS[u].pq) };
+    });
+    verif(!r.fautes.length && !r.peu.length, 'L’atelier de calcul : calculs, étapes et choix justes', [...r.fautes, ...r.peu].join(' ; '));
+    verif(r.taux.every(x => x[1] <= 45), 'L’atelier de calcul : le choix ne se devine pas (45 % au plus)', r.taux.map(x => x.join(' ')).join(' %, ') + ' %');
+    verif(r.moy.every((x, i) => !i || x > r.moy[i - 1]), 'L’atelier de calcul : les nombres grandissent à chaque niveau', r.moy.join(', ')); verif(!r.sansPourquoi.length, 'L’atelier de calcul : chaque technique est expliquée', r.sansPourquoi.join());
+  });
+  await essai('L’atelier de calcul : l’exemple explique', async () => {
+    const r = await p.dire(async () => { const out = []; for (const t of Object.keys(TOURS)) { S.niveaux.atelier = 15; libre('atelier', t); const d = () => new Promise(r => setTimeout(r, 20)), clic = () => document.querySelector('.zone > .btn').click(); clic(); await d(); const geste = app.textContent.includes(fr(TECH[t].geste)); for (let i = 0; i < 9 && document.querySelector('.zone > .btn').textContent !== 'À moi'; i++) { clic(); await d(); } if (!geste || !document.querySelector('.pourquoi') || document.querySelector('.zone > .btn').getBoundingClientRect().bottom > innerHeight) out.push(t); partie.tuer(); accueil(); } return out; });
+    verif(!r.length, 'L’atelier de calcul : l’exemple explique, et tient sur un téléphone', r.join());
+  });
+  await essai('clavier français', async () => {
+    const touche = async (k, code, vk) => { for (const type of ['keyDown', 'keyUp']) await p.cmd('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: vk, ...(type === 'keyDown' ? { text: k } : {}) }); await dodo(80); };
+    const lance = (id, n) => p.dire(async (id, n) => { partie?.tuer(); accueil(); S.niveaux[id] = n; libre(id); document.querySelector('.zone > .btn').click(); await new Promise(r => setTimeout(r, 100)); }, id, n);
+    await lance('sprint', 1); const txt = await p.dire(() => app.textContent); await p.dire(() => { document.querySelector('.zone > .btn').click(); }); await dodo(80); await p.dire(() => { document.querySelector('.saisie').textContent = ''; });
+    const rep = await p.dire(() => partie.solution); for (const c of rep) await touche('à&é"\'(-è_ç'[c], 'Digit' + c, 48 + +c); const sprint = await p.dire(() => /1 bonne réponse/.test(app.textContent));
+    await lance('jongleur', 1); await touche('&', 'Digit1', 49); const choix = await p.dire(() => !!document.querySelector('.choixs.fait')); await p.dire(() => { partie.tuer(); accueil(); });
+    verif(sprint && choix, 'clavier français : la rangée de chiffres marche sans Maj', `Sprint ${sprint}, choix ${choix}`);
+    const j = await p.dire(() => { libre('jongleur'); const a = app.textContent; partie.tuer(); libre('coup'); document.querySelector('.zone > .btn').click(); return a; }); await dodo(80); const c = await p.dire(() => { const a = app.textContent; partie.tuer(); accueil(); return a; });
+    verif(/dans l’ordre/.test(j), 'Le jongleur : l’ordre est annoncé avant de jouer'); verif(/retire 4/.test(txt) && /points/.test(j) && /40/.test(c), 'Sprint, jongleur, Coup d’œil : les points sont annoncés');
+  });
+  /* Un joueur qui retient toujours 5 lettres et rate toujours 6 : au niveau 5, il ne doit pas redescendre. */
+  const q = await simule(1, 1), r = await q.dire(async () => {
+    const span = 5, clic = Partie.prototype.joueur; Partie.prototype.joueur = function (f) { const l = this.solution?.l; if (l && this.consigneEl.textContent.includes('Redonne') && l.length > span) this.solution = { l: [...l.slice(0, -1), [...'FHJKLNPQRSTY'].find(x => !l.includes(x))] }; return clic.call(this, f); };
+    const nv = []; for (const n of [3, 5]) { S = VIDE(); S.niveaux.jongleur = n; await lancer('jongleur', () => {}); nv.push(S.niveaux.jongleur - n); } S = VIDE(); for (let i = 0; i < 40; i++) { await lancer('jongleur', () => {}); if (i > 10) nv.push(S.niveaux.jongleur); } Partie.prototype.joueur = clic; return nv;
+  }).catch(e => [e.message]);
+  const fin = r.slice(2), stable = fin.reduce((a, b) => a + b, 0) / fin.length; verif(r[0] > 0 && r[1] > 0 && stable > 5 && stable < 10, 'Le jongleur : dépasser son niveau ne fait pas redescendre', `${r.slice(0, 2).map(x => typeof x === 'number' ? x.toFixed(1) : x).join(' et ')}, puis niveau ${stable.toFixed(1)} pour cinq lettres`);
+  verif(!p.erreurs.length && !q.erreurs.length, 'jeux de calcul sans erreur', [...p.erreurs, ...q.erreurs].slice(0, 2).join(' ; '));
+}
 try {
-  const lots = [contenu, logique, finitions, () => jeux(1366, 768, 'ordinateur'), () => jeux(375, 667, 'téléphone'), async () => { await usage(); await notes(); }, () => seances(.85, 1, 30), () => seances(.7, 1.3, 30)];
+  const lots = [contenu, logique, finitions, calcul, () => jeux(1366, 768, 'ordinateur'), () => jeux(375, 667, 'téléphone'), async () => { await usage(); await notes(); }, () => seances(.85, 1, 30), () => seances(.7, 1.3, 30)];
   /* Trois lots à la fois, dans un seul navigateur, pour ménager la mémoire. */
   await Promise.all([0, 1, 2].map(async () => { while (lots.length) await lots.shift()().catch(e => verif(false, 'test interrompu', e.stack.split('\n').slice(0, 3).join(' '))); }));
 } finally { ws.close(); nav.kill(); serveur.close(); await new Promise(r => nav.exitCode !== null ? r() : nav.once('exit', r)); rmSync(profil, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }

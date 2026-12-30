@@ -87,6 +87,8 @@ ul,ol{list-style:none;padding:0}
 .points{font-size:1.2rem;font-weight:650}.points b{font:800 3.4rem/1 Titre;letter-spacing:-.03em}
 .monte{font-weight:750;background:var(--jaune);padding:.35rem 1.1rem;border-radius:99px}
 .astuce{max-width:46ch;text-wrap:pretty}
+.geste{max-width:40ch;text-align:center;font-weight:600;text-wrap:balance}.pourquoi{max-width:44ch;text-align:center;background:#fff3cf;border-radius:1rem;padding:.5rem 1.1rem;text-wrap:pretty}
+.points-jeu{max-width:44ch;min-height:0;text-wrap:balance}
 .enonce{font:800 clamp(1.7rem,4vw,2.6rem)/1.1 Titre;text-align:center;letter-spacing:-.02em}
 .verdict{font-weight:750;font-size:1.15rem;text-align:center;max-width:52ch}.verdict.ok{color:var(--ok)}.verdict.non{color:var(--non)}
 .barre{display:flex;flex-wrap:wrap;gap:.7rem;justify-content:center}

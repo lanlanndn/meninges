@@ -167,6 +167,8 @@ const ICONES = {
   annuler: '<path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10H8"/>',
 };
 const icone = n => { const s = h('span', { class: 'ico', 'aria-hidden': 'true' }); s.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${ICONES[n]}</svg>`; return s; };
+/* Sur un clavier français, la rangée du haut donne & é " ' ( sans Maj : on lit alors la position de la touche. */
+const chiffre = e => /^\d$/.test(e.key) ? e.key : (/^Digit(\d)$/.exec(e.code || '') || [])[1] || '';
 const annonce = t => { document.getElementById('annonce').textContent = t; };
 
 /* ---------- temps de jeu : il s'arrête pendant une pause ---------- */
@@ -246,7 +248,7 @@ class Partie {
         bs.forEach((b, k) => { b.disabled = true; if (options[k] === bonne) b.classList.add('ok'); else if (k === i) b.classList.add('non'); });
         ok(options[i]);
       };
-      this.touches = e => { const i = Number(e.key) - 1; if (bs[i]) { /* Sinon le chiffre s'écrit dans la zone de texte qui suit. */ e.preventDefault(); valider(i); } };
+      this.touches = e => { const i = Number(chiffre(e)) - 1; if (bs[i]) { /* Sinon le chiffre s'écrit dans la zone de texte qui suit. */ e.preventDefault(); valider(i); } };
       this.zone.append(boite);
     });
   }
@@ -275,7 +277,7 @@ class Partie {
         h('button', { class: 'tch', onclick: oter, 'aria-label': 'Effacer' }, icone('efface')),
         h('button', { class: 'tch', onclick: () => mettre('0') }, '0'), bOK);
       this.touches = e => {
-        if (/^\d$/.test(e.key)) mettre(e.key);
+        if (chiffre(e)) mettre(chiffre(e));
         else if (e.key === 'Backspace') { e.preventDefault(); oter(); }
         else if (e.key === 'Enter') { e.preventDefault(); envoyer(); }
       };
