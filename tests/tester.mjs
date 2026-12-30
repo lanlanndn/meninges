@@ -133,7 +133,7 @@ async function notes() {
   const r = await p.dire(async () => {
     const m = async (id, n, k) => { const t = []; for (let i = 0; i < k; i++) t.push((await jouerPartie(id, n)).s); return moyenne(t); }, juste = await m('jongleur', 8, 4), choix = Partie.prototype.choix;
     /* Lettres parfaites, calculs au hasard. */
-    Partie.prototype.choix = function (o, b, ...a) { const pr = choix.call(this, o, b, ...a), t = this.touches; t({ key: String(rnd(1, 2)) }); return pr; }; const hasard = await m('jongleur', 8, 40); Partie.prototype.choix = choix;
+    Partie.prototype.choix = function (o, b, ...a) { const pr = choix.call(this, o, b, ...a), t = this.touches; t({ key: String(rnd(1, 2)), preventDefault() {} }); return pr; }; const hasard = await m('jongleur', 8, 40); Partie.prototype.choix = choix;
     /* Les voisins : temps de résolution croissant avec le niveau, joueur de force 8. */
     S = VIDE(); let tot = 0; const nv = [], pas = [], N = 3000;
     for (let i = 0; i < N; i++) { const n = niveauFin('voisins'), part = Math.exp(Math.log(.5) + (n - 8) * .12 + (Math.random() + Math.random() + Math.random() - 1.5) * .7), s = part < 1 ? pointsVoisins(part) : 15; if (S.hist.length > 50) S.hist = S.hist.slice(-5); noter('voisins', s, null, 0, n >= 7 ? .6 : 1); if (i > 100) { tot += s; nv.push(S.niveaux.voisins); pas.push(Math.abs(dernierPas)); } }
@@ -182,8 +182,30 @@ async function logique() {
   }
   verif(!coupes.size, 'Les voisins, téléphone : aucun mot coupé', [...coupes].join(', ')); verif(visible, 'Les voisins, téléphone : « Vérifier » toujours à l’écran'); verif(!p.erreurs.length, 'jeux de logique sans erreur', p.erreurs.slice(0, 2).join(' ; '));
 }
+/* ---------- 7. finitions de l'audit du 30/12/2026 ---------- */
+async function finitions() {
+  const p = await ouvrir(375, 667), touche = async k => { const c = { key: k, text: k === 'Enter' ? '\r' : k, code: k === 'Enter' ? 'Enter' : 'Digit' + k, windowsVirtualKeyCode: k === 'Enter' ? 13 : 48 + +k }; await p.cmd('Input.dispatchKeyEvent', { type: 'keyDown', ...c }); await p.cmd('Input.dispatchKeyEvent', { type: 'keyUp', ...c, text: undefined }); await dodo(80); };
+  const lance = (id, n) => p.dire(async (id, n) => { partie?.tuer(); accueil(); S.niveaux[id] = n; libre(id); document.querySelector('.zone > .btn').click(); await new Promise(r => setTimeout(r, 150)); }, id, n);
+  const fautes = await p.dire(() => { const f = new Set(); for (let i = 0; i < 1500; i++) for (const t of enigme(1 + i % 9).indices) if (/\bque [AEIOUÉÈH]|\b[dD]e [AEIOUÉÈH]|[’']Ya/.test(t)) f.add(t); return [...f].slice(0, 3); });
+  verif(!fautes.length, 'Les voisins : « qu’Agathe », « de Yasmine »', fautes.join(' | '));
+  const chiffres = [];
+  for (const id of ['matrice', 'suite']) { await lance(id, 3); await touche('1'); chiffres.push(await p.dire(() => document.querySelector('.phrase')?.value)); }
+  verif(chiffres.every(x => x === ''), 'le chiffre de la réponse ne s’écrit pas dans la zone de texte', JSON.stringify(chiffres));
+  await lance('voisins', 5); await p.dire(() => document.querySelector('.sac .etiq').focus()); const pas = [];
+  for (let k = 0; k < 11; k++) { pas.push(await p.dire(() => { const e = document.activeElement; return e.matches('.etiq') ? 'e' : e.matches('.logis') ? 'm' : e.textContent === 'Vérifier' ? 'V' : '?'; })); await touche('Enter'); }
+  verif(/^(em){5}V$/.test(pas.join('')), 'Les voisins : une énigme entière au clavier, avec Entrée seulement', pas.join(''));
+  const r = await p.dire(() => {
+    partie.tuer(); accueil(); const caches = [];
+    for (const id of Object.keys(JEUX)) { libre(id); if (document.querySelector('.zone > .btn').getBoundingClientRect().bottom > innerHeight) caches.push(id); partie.tuer(); accueil(); }
+    return { caches, barrer: /barrer/.test(JEUX.voisins.regle), rouge: gommette('etoile', C.vert).getAttribute('aria-label'), cas: caseMat({ f: 'rond', c: C.rouge, k: 3, b: '#ffe3a1' }).getAttribute('aria-label') };
+  });
+  verif(!r.caches.length, 'téléphone : le bouton « Jouer » est toujours à l’écran', r.caches.join()); verif(r.barrer, 'Les voisins : on dit qu’un indice se barre');
+  verif(r.rouge === 'une étoile verte' && r.cas === '3 fois un rond rouge, fond jaune', 'lecteur d’écran : couleurs et fonds sont dits', `${r.rouge} ; ${r.cas}`);
+  await lance('matrice', 15); const f = await p.dire(() => ({ q: document.querySelector('.consigne').textContent, c: getComputedStyle(document.querySelector('.mat .trou')).backgroundColor }));
+  verif(/fond/.test(f.q) && f.c === 'rgb(255, 255, 255)', 'La matrice : le fond est annoncé, la case à trouver ne ressemble à aucun fond', `${f.q} ${f.c}`); verif(!p.erreurs.length, 'finitions sans erreur', p.erreurs.slice(0, 2).join(' ; '));
+}
 try {
-  const lots = [contenu, logique, () => jeux(1366, 768, 'ordinateur'), () => jeux(375, 667, 'téléphone'), async () => { await usage(); await notes(); }, () => seances(.85, 1, 30), () => seances(.7, 1.3, 30)];
+  const lots = [contenu, logique, finitions, () => jeux(1366, 768, 'ordinateur'), () => jeux(375, 667, 'téléphone'), async () => { await usage(); await notes(); }, () => seances(.85, 1, 30), () => seances(.7, 1.3, 30)];
   /* Trois lots à la fois, dans un seul navigateur, pour ménager la mémoire. */
   await Promise.all([0, 1, 2].map(async () => { while (lots.length) await lots.shift()().catch(e => verif(false, 'test interrompu', e.stack.split('\n').slice(0, 3).join(' '))); }));
 } finally { ws.close(); nav.kill(); serveur.close(); await new Promise(r => nav.exitCode !== null ? r() : nav.once('exit', r)); rmSync(profil, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }

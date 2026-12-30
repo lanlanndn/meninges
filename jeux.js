@@ -478,15 +478,16 @@ function matrice(n) {
   const cible = act.find((a, i) => plan[i] === 's') || act[0];
   return { g, bon, o, indice: `Suis seulement ${{ f: 'la forme', c: 'la couleur', k: 'le nombre', b: 'le fond' }[cible]} : ${REGLES[R[cible]][0]}. Barre les réponses qui cassent cette règle.`, regle: act.map(a => `${NOM[a]} : ${REGLES[R[a]][0]}.`).join(' ') };
 }
-const caseMat = o => h('span', { class: 'cm n' + o.k, style: `background:${o.b}` }, Array.from({ length: o.k }, () => gommette(o.f, o.c)));
+const FONDS = { '#ffe3a1': ', fond jaune', '#c9ecd8': ', fond vert' };
+const caseMat = o => h('span', { class: 'cm n' + o.k, role: 'img', 'aria-label': `${o.k > 1 ? `${o.k} fois ` : ''}${nomGommette(o.f, o.c)}${FONDS[o.b] || ''}`, style: `background:${o.b}` }, Array.from({ length: o.k }, () => gommette(o.f, o.c)));
 /* Les jeux de réflexion s'arrêtent d'eux-mêmes, pour tenir la séance sous les dix minutes. Le temps passé à formuler une règle s'ajoute. */
 const BUDGET = 85000;
 const surTotal = (t, n) => `sur ${t.length}${t.length < n ? ', au bout du temps prévu' : ''}`;
 async function jeuMatrice(p, n) {
   const scores = [], debut = horloge(); let ratee = false; p.manches(5); const ry = rythme('matrice');
   for (let m = 0; m < 5 && (m < 3 || tempsJoue(p, debut) < BUDGET); m++) {
-    const k = ry.niveau(), { g, bon, o, regle, indice } = p.inedit(() => matrice(k), x => [x.bon.f + x.bon.c + x.bon.k + x.bon.b, x.regle, 'f' + x.bon.f]); p.solution = bon; p.consigne('Quelle case complète la grille ?');
-    vider(p.zone, h('div', { class: 'mat' }, g.map((x, i) => i === 8 ? h('span', { class: 'cm trou' }, '?') : caseMat(x))));
+    const k = ry.niveau(), { g, bon, o, regle, indice } = p.inedit(() => matrice(k), x => [x.bon.f + x.bon.c + x.bon.k + x.bon.b, x.regle, 'f' + x.bon.f]); p.solution = bon; p.consigne(`Quelle case complète la grille ?${/Fond/.test(regle) ? ' Le fond compte aussi.' : ''}`);
+    vider(p.zone, h('div', { class: 'mat' }, g.map((x, i) => i === 8 ? h('span', { class: 'cm trou', role: 'img', 'aria-label': 'case à trouver' }, '?') : caseMat(x))));
     const att = p.choix(o, bon, caseMat, 'cases'), ind = proposerIndice(p, indice), r = await att, ok = r === bon, sc = !ok ? 0 : ind.vu ? AVEC_INDICE : 100;
     ind.fermer(); scores.push(sc); p.manche(sc); ry.noter(sc);
     p.zone.querySelector('.mat').lastChild.replaceWith(caseMat(bon));
@@ -497,7 +498,10 @@ async function jeuMatrice(p, n) {
 }
 
 const permutations = t => t.length < 2 ? [t] : t.flatMap((x, i) => permutations([...t.slice(0, i), ...t.slice(i + 1)]).map(r => [x, ...r]));
-const deNom = s => s.startsWith('le ') ? 'du ' + s.slice(3) : /^[AEIOUYÉÈH]/i.test(s) ? `d’${s}` : `de ${s}`;
+/* Yasmine ne s'élide pas, Yves si. */
+const elision = s => /^([AEIOUÉÈH]|Y(?![aeiou]))/i.test(s);
+const deNom = s => s.startsWith('le ') ? 'du ' + s.slice(3) : elision(s) ? `d’${s}` : `de ${s}`;
+const queNom = s => elision(s) ? `qu’${s}` : `que ${s}`;
 const maj1 = s => s[0].toUpperCase() + s.slice(1);
 /* Six lettres au plus, comme les prénoms à cinq maisons : plus long, c'est coupé sur téléphone. */
 const BETES = ['le chat', 'le chien', 'le lapin', 'le poney', 'le coq'];
@@ -518,7 +522,7 @@ function enigme(n) {
     for (const y of tous) if (x !== y) {
       const bx = betes.includes(x), by = betes.includes(y);
       if (vrai[x] + 1 === vrai[y]) ind.push([2 * vague, `${maj1(x)} est juste à gauche ${deNom(y)}.`, o => o[x] + 1 === o[y]]);
-      if (vrai[x] > vrai[y] + 1) ind.push([2 * vague, `${maj1(x)} est plus à droite que ${y}, mais pas juste à côté.`, o => o[x] > o[y] + 1]);
+      if (vrai[x] > vrai[y] + 1) ind.push([2 * vague, `${maj1(x)} est plus à droite ${queNom(y)}, mais pas juste à côté.`, o => o[x] > o[y] + 1]);
       if (x < y && Math.abs(vrai[x] - vrai[y]) === 1) ind.push([1.5, `${maj1(x)} et ${y} sont voisins immédiats.`, o => Math.abs(o[x] - o[y]) === 1]);
       if (bx && !by) ind.push(vrai[x] === vrai[y] ? [n > 11 ? .3 : 1.2, `${maj1(x)} vit chez ${y}.`, o => o[x] === o[y]] : [1, `${maj1(x)} ne vit pas chez ${y}.`, o => o[x] !== o[y]]);
     }
@@ -554,15 +558,17 @@ async function jeuVoisins(p, n) {
     vider(p.zone, h('ul', { class: 'indices' + (indices.length > 4 ? ' long' : '') }, indices.map(t => h('li', {}, h('button', { class: 'nu', 'aria-pressed': 'false', onclick: e => { const b = e.currentTarget; b.setAttribute('aria-pressed', String(b.classList.toggle('raye'))); } }, t)))), rue, sac);
     const ind = proposerIndice(p, `Commence par l’indice surligné : à lui seul, il ne laisse que ${nf.format(reste)} possibilités sur ${nf.format(total)}.`, texte => { ind.fermer(); msg.textContent = texte; p.zone.querySelectorAll('.nu').forEach(b => { if (b.textContent === fr(cle)) b.classList.add('phare'); }); });
     const bas = h('div', { class: 'bas' }, msg, h('div', { class: 'barre' }, bOK, ind.boite)); p.zone.append(bas);
+    /* Au clavier, un clic n'a pas de `detail`. On conduit alors le joueur au geste suivant : la première maison libre, puis l'étiquette suivante, puis Vérifier. */
+    const logis = (i, j) => rue.children[i].querySelectorAll('.logis')[j], viser = (e, f) => { if (!e.detail) f()?.focus(); };
     const dessine = () => {
       vider(rue, Array.from({ length: k }, (_, i) => h('div', { class: 'maison', style: `--m:${coul[i]}` }, h('div', { class: 'toit' }), h('div', { class: 'mur' }, h('span', { class: 'num' }, String(i + 1)),
-        rangs.map((r, j) => h('button', { class: 'logis' + (place[j][i] ? ' plein' : ''), 'aria-label': `Maison ${i + 1}, ${j ? 'animal' : 'habitant'} : ${place[j][i] || 'vide'}`, onclick: () => {
-          const la = place[j][i]; son.clic();
+        rangs.map((r, j) => h('button', { class: 'logis' + (place[j][i] ? ' plein' : ''), 'aria-label': `Maison ${i + 1}, ${j ? 'animal' : 'habitant'} : ${place[j][i] || 'vide'}`, onclick: e => {
+          const la = place[j][i], pose = main && r.includes(main); son.clic();
           if (main && r.includes(main)) { place[j][i] = main; main = null; } else if (la) { place[j][i] = null; main = la; } else msg.textContent = main ? (j ? 'Cette case attend un animal.' : 'Cette case attend un habitant.') : 'Choisis d’abord une étiquette.';
-          dessine();
+          dessine(); viser(e, () => pose ? sac.firstChild || (bOK.disabled ? logis(i, j) : bOK) : logis(i, j));
         } }, place[j][i] || (j ? 'animal' : 'nom')))))));
       const reste = rangs.flatMap((r, j) => r.filter(x => !place[j].includes(x)));
-      vider(sac, reste.map(x => h('button', { class: 'etiq' + (main === x ? ' sel' : ''), 'aria-pressed': String(main === x), onclick: () => { main = main === x ? null : x; son.clic(); dessine(); } }, x)));
+      vider(sac, reste.map(x => h('button', { class: 'etiq' + (main === x ? ' sel' : ''), 'aria-pressed': String(main === x), onclick: e => { main = main === x ? null : x; son.clic(); dessine(); const j = rangs.findIndex(r => r.includes(x)); viser(e, () => main ? logis(place[j].indexOf(null), j) : [...sac.children].find(b => b.textContent === fr(x))); } }, x)));
       /* Revérifier la même réponse gâcherait un essai. */
       bOK.disabled = reste.length > 0 || place.join() === refuse;
     };
@@ -573,11 +579,11 @@ async function jeuVoisins(p, n) {
       const partiel = () => Math.round(place.flat().filter((x, i) => x && vrai[x] === i % k).length / (k * rangs.length) * 40);
       const annuler = p.minuteur(limite * 1000, () => { tard = true; fin(partiel()); });
       p.jauger(limite * 1000);
-      bOK.onclick = () => {
+      bOK.onclick = e => {
         const faux = place.flat().filter((x, i) => vrai[x] !== i % k).length; essai++;
         if (!faux) { resolu = true; trouves++; return fin(essai === 1 ? pointsVoisins((horloge() - t0) / 1000 / limite) : essai === 2 ? 70 : 50); }
         if (essai === 3) return fin(partiel());
-        son.faux(); refuse = place.join(); bOK.disabled = true; msg.textContent = `${faux} étiquettes mal placées. ${essai === 1 ? 'Encore 2 essais' : 'Dernier essai'} : relis les indices.`; annonce(msg.textContent);
+        son.faux(); refuse = place.join(); bOK.disabled = true; msg.textContent = `${faux} étiquettes mal placées. ${essai === 1 ? 'Encore 2 essais' : 'Dernier essai'} : relis les indices.`; annonce(msg.textContent); viser(e, () => logis(0, 0));
       };
     });
     const s = ind.vu ? Math.min(brut, AVEC_INDICE) : brut; ind.fermer();
@@ -813,7 +819,7 @@ const JEUX = {
   atelier: { nom: 'L’atelier de calcul', d: 'calcul', f: 'fleur', c: C.bleu, unite: ['Techniques déjà réussies', 1, 'techniques'], regle: 'Apprends une technique de calcul mental sur un exemple, puis sers-t’en au bon moment.', jouer: jeuAtelier },
   suite: { nom: 'Et ensuite ?', d: 'logique', f: 'goutte', c: C.vert, regle: 'Une suite de nombres, de lettres ou de gommettes suit une règle. Trouve ce qui vient après. De 3 à 6 suites, selon ton rythme.', jouer: jeuSuite },
   matrice: { nom: 'La matrice', d: 'logique', f: 'carre', c: C.violet, regle: 'Forme, couleur, nombre : chacun suit sa propre règle dans la grille. Trouve la case manquante. De 3 à 5 grilles, selon ton rythme.', jouer: jeuMatrice },
-  voisins: { nom: 'Les voisins', d: 'logique', f: 'coeur', c: C.rouge, regle: 'Lis les indices et trouve qui habite dans quelle maison.', jouer: jeuVoisins },
+  voisins: { nom: 'Les voisins', d: 'logique', f: 'coeur', c: C.rouge, regle: 'Lis les indices et trouve qui habite dans quelle maison. Touche un indice pour le barrer.', jouer: jeuVoisins },
   chances: { nom: 'Les chances', d: 'logique', f: 'lune', c: C.orange, regle: 'Une alarme sonne : faut-il y croire ? Compte les cas pour trouver la vraie chance. De 2 à 4 situations, selon ton rythme.', jouer: jeuChances },
 };
 const parDomaine = d => Object.keys(JEUX).filter(k => JEUX[k].d === d);

@@ -142,10 +142,13 @@ const FORMES = {
   fleur: ['une fleur', '<path d="M50 10a17 17 0 0 1 16.500 21A17 17 0 1 1 73 62.500 17 17 0 1 1 50 79 17 17 0 1 1 27 62.500 17 17 0 1 1 33.500 31 17 17 0 0 1 50 10Z"/>', C.orange],
 };
 const NOMS_FORMES = Object.keys(FORMES);
+/* Masculin et féminin de chaque couleur, pour les lecteurs d'écran. */
+const NOM_COULEUR = { [C.bleu]: ['bleu', 'bleue'], [C.rouge]: ['rouge', 'rouge'], [C.vert]: ['vert', 'verte'], [C.jaune]: ['jaune', 'jaune'], [C.rose]: ['rose', 'rose'], [C.violet]: ['violet', 'violette'], [C.orange]: ['orange', 'orange'], [C.cyan]: ['turquoise', 'turquoise'] };
+const nomGommette = (forme, couleur) => { const [nom, , c] = FORMES[forme], x = NOM_COULEUR[couleur || c]; return x ? `${nom} ${x[+nom.startsWith('une ')]}` : nom; };
 /* La gommette a un liseré blanc prédécoupé, comme sur la planche. */
 function gommette(forme, couleur, cls = '') {
-  const [nom, trace, c] = FORMES[forme];
-  const e = h('span', { class: 'gom ' + cls, role: 'img', 'aria-label': nom });
+  const [, trace, c] = FORMES[forme];
+  const e = h('span', { class: 'gom ' + cls, role: 'img', 'aria-label': nomGommette(forme, couleur) });
   e.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true"><g fill="${couleur || c}" stroke="#fff" stroke-width="7" stroke-linejoin="round" paint-order="stroke">${trace}</g></svg>`;
   return e;
 }
@@ -243,7 +246,7 @@ class Partie {
         bs.forEach((b, k) => { b.disabled = true; if (options[k] === bonne) b.classList.add('ok'); else if (k === i) b.classList.add('non'); });
         ok(options[i]);
       };
-      this.touches = e => { const i = Number(e.key) - 1; if (bs[i]) valider(i); };
+      this.touches = e => { const i = Number(e.key) - 1; if (bs[i]) { /* Sinon le chiffre s'écrit dans la zone de texte qui suit. */ e.preventDefault(); valider(i); } };
       this.zone.append(boite);
     });
   }

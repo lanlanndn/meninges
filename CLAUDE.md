@@ -129,6 +129,10 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 - Une couleur par domaine : mémoire bleu, vitesse violet, calcul rouge, logique vert.
 - Pas d'emoji comme icône, pas de dégradé dans le texte, pas de petit surtitre au-dessus des titres.
 - Contraste d'au moins 4,5, focus visible, clavier utilisable, `prefers-reduced-motion` respecté.
+- Lecteur d'écran : une gommette dit sa forme et sa couleur (`nomGommette`), une case de La matrice aussi son nombre et son fond (`FONDS`). Nouvelle couleur dans `C` : l'ajouter à `NOM_COULEUR`.
+- Au clavier : une touche qui répond appelle `e.preventDefault()`, sinon elle s'écrit dans le champ suivant. Un écran redessiné après un clic replace le focus (`viser`, dans Les voisins).
+- Prénoms dans une phrase : `deNom` et `queNom`, jamais « de » ou « que » écrits à la main.
+- Sur téléphone, « Jouer » et « Vérifier » restent fixés en bas de l'écran.
 - Les voisins, à cinq maisons : six lettres au plus pour un prénom ou un animal (`BETES`), sinon le mot est coupé sur téléphone.
 - Les polices sont réduites à certains caractères : `→` n'y est pas, utiliser `icone('fleche')`.
 - `h`, `vider` et `consigne` posent les espaces insécables ; avec `textContent`, passer par `fr()`.

@@ -25,9 +25,9 @@ window.simuler = (acc, lent) => {
   P.choix = function (o, b, r, c) {
     const q = this.consigneEl.textContent; plus(/grille/.test(q) ? 16 : /ensuite/.test(q) ? 12 : /chance/.test(q) ? 16 : /juste/.test(q) ? 3.5 : /technique/.test(q) ? 7 : 4);
     if (!o.includes(b)) throw new Error('bonne réponse absente : ' + q); if (new Set(o.map(x => JSON.stringify(x))).size < o.length) throw new Error('choix en double : ' + q);
-    const pr = choix.call(this, o, b, r, c), i = ok() ? o.indexOf(b) : Math.floor(Math.random() * o.length), t = this.touches; st(() => { mesurer(); t({ key: String(i + 1) }); }, 0); return pr;
+    const pr = choix.call(this, o, b, r, c), i = ok() ? o.indexOf(b) : Math.floor(Math.random() * o.length), t = this.touches; st(() => { mesurer(); t({ key: String(i + 1), preventDefault() {} }); }, 0); return pr;
   };
-  const saisir = P.saisir; P.saisir = function (...a) { const pr = saisir.apply(this, a), s = String(this.solution), v = ok() ? s : '1', t = this.touches; plus(5); st(() => { mesurer(); for (const c of v) t({ key: c }); t({ key: 'Enter', preventDefault() {} }); }, 0); return pr; };
+  const saisir = P.saisir; P.saisir = function (...a) { const pr = saisir.apply(this, a), s = String(this.solution), v = ok() ? s : '1', t = this.touches; plus(5); st(() => { mesurer(); for (const c of v) t({ key: c, preventDefault() {} }); t({ key: 'Enter', preventDefault() {} }); }, 0); return pr; };
   const ecrire = P.ecrire; P.ecrire = function (...a) { const pr = ecrire.apply(this, a), f = this.zone.querySelector('.saisie-mot'), s = this.solution, v = s && ok() ? String(s) : ''; plus(6); st(() => { mesurer(); if (v) { f.querySelector('input').value = v; f.requestSubmit(); } else f.querySelector('.btn.doux').click(); }, 0); return pr; };
   const joueur = P.joueur; P.joueur = function (f) { const pr = joueur.call(this, f); st(() => agir(this), 0); return pr; };
   function agir(p) {
