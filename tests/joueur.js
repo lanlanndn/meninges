@@ -12,6 +12,9 @@ window.simuler = (acc, lent) => {
     /* Rien de ce qui porte du texte ne doit être invisible : les indices des Voisins l'ont été sur téléphone. */
     const cache = [...document.querySelectorAll('.zone :is(ul, li, p, figcaption, .probleme, .message)')].find(e => e.textContent.trim() && !e.closest('[hidden]') && !e.getClientRects().length);
     if (cache) DEBORDE.add(`${window.JEU || 'séance'} : texte invisible « ${cache.textContent.slice(0, 40)} »`);
+    /* Un bouton visible doit recevoir le clic : une liste a déjà recouvert ceux de l'atelier de mémoire. */
+    const couvert = [...document.querySelectorAll('.zone button:not(:disabled)')].find(b => { const r = b.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; if (!r.width || y < 0 || y >= innerHeight || x < 0 || x >= innerWidth) return false; const e = document.elementFromPoint(x, y); for (let z = e; z; z = z.parentElement) if (/fixed|sticky/.test(getComputedStyle(z).position) || z.matches('button')) return false; return e && !b.contains(e); });
+    if (couvert) DEBORDE.add(`${window.JEU || 'séance'} : bouton recouvert « ${couvert.textContent.slice(0, 30)} » (« ${document.querySelector('.consigne')?.textContent.slice(0, 40)} »)`);
     if (l > 0 || (innerWidth > 1000 && hh > 0)) DEBORDE.add(`${window.JEU || 'séance'} : ${l > 0 ? `largeur +${l}` : `hauteur +${hh}`} px (« ${document.querySelector('.consigne')?.textContent} »)`);
   };
   /* Les limites de temps longues ne tombent jamais ; les autres minuteurs sont immédiats. */

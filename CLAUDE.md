@@ -45,7 +45,7 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 
 ### Séance et message du jour
 
-- Séance : `hier` (message précédent), `ancien` (message gardé, à 7 puis 30 jours), `mots` (trois mots du Carnet à revoir, si ni Le carnet ni `ancien` ne sont au programme), `message`, l'atelier du jour, deux jeux, `rappel`. Les trois premières étapes n'existent que s'il y a quelque chose à revoir.
+- Séance : `hier` (message précédent), `ancien` (message gardé, à 7 puis 30 jours), `mots` (quatre mots du Carnet à revoir, deux les jours `ancien`, si Le carnet n'est pas au programme), `message`, l'atelier du jour, deux jeux, `rappel`. Les trois premières étapes n'existent que s'il y a quelque chose à revoir.
 - `programme(date)` : l'atelier du jour en premier, `memo` et `atelier` en alternance ; puis un jeu de l'autre domaine et un de logique. Le choix dépend seulement de la date. Retour au plus tard : logique 7 jours, vitesse et calcul 6, mémoire 12.
 - Message du jour : sept modèles dans `unMessage`, un type différent chaque jour. Ajouter un modèle : 4 informations au départ, 6 au-dessus du niveau 3, 8 au-dessus du niveau 8, une question `cle` pour ce que `rep` révèle, et changer le modulo (premier avec 4, sinon les messages gardés seraient toujours du même type).
 - Un message est gardé longtemps tous les quatre jours au plus (`aGarder`), puis revu à 7 et 30 jours (`REVOIR`). `rep` sert à le reconnaître : jamais deux fois le même en cours.
@@ -68,25 +68,26 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 ### Énoncés et réponses
 
 - Jamais de répétition dans une même partie : tout tirage passe par `p.inedit(fab, cles)`, où `cles` liste ce qui ne doit pas revenir (énoncé, réponse, puis règle). Exceptions voulues : les calculs ratés du Sprint et les mots ratés du Carnet. Un tirage direct avec `rnd` ou `pioche` dans une boucle de questions est presque toujours une erreur.
-- Rappel écrit d'abord (`rappelLibre`), puis quatre choix pour la moitié des points : message, Le palais, prénoms, atelier de mémoire. `memeReponse` tolère accents, articles et une faute, mais reste strict sur les nombres : deux mots d'une même liste ne doivent pas se ressembler à une ou deux lettres près, ni partager un mot utile (« vers l'est » et « vers l'ouest » étaient confondus à cause de « vers »).
+- Rappel écrit d'abord (`rappelLibre`), puis quatre choix pour la moitié des points : message, Le palais, prénoms, atelier de mémoire. `memeReponse` tolère accents, articles, une faute de frappe (deux lettres inversées comptent pour une) et une réponse abrégée (« Eiffel »), mais reste strict sur les nombres et refuse tout autre mot du jeu, à la place ou en plus du bon (`motsConnus`), ainsi qu'un mot trop vague seul (`MOTS_FAIBLES`, `VERBE`) : une nouvelle liste de réponses doit être ajoutée à `motsConnus`. Dans `citer`, plusieurs éléments écrits d'un coup comptent chacun pour un essai. Et deux mots d'une même liste ne doivent pas se ressembler à une ou deux lettres près, ni partager un mot utile (« vers l'est » et « vers l'ouest » étaient confondus à cause de « vers »).
 - La matrice : les réponses viennent de `GRILLES_REP`, où chaque valeur est aussi fréquente que les autres. Des leurres fabriqués en changeant un détail de la bonne case la rendaient devinable (98 % au niveau 15 sans lire la grille).
 - Et ensuite ? : les leurres viennent de `autour`, qui tire au sort le rang de la bonne réponse parmi les quatre choix. Des leurres toujours plus grands la rendaient devinable (57 % au lieu de 25 %).
 - Les chances : les quatre réponses forment un carré, deux numérateurs et deux totaux. Le bon numérateur est aussi souvent le plus petit que le plus grand (`petit`). Avant, la bonne était presque toujours la seule dont le total manquait dans l'énoncé (84 %).
 - Et ensuite ? : deux suites croisées demandent sept nombres montrés, sinon deux réponses se défendent. Les motifs de gommettes sont montrés deux fois en entier, et les quatre choix croisent deux formes et deux couleurs déjà vues : une seule des deux ne suffit pas.
 - `expliquer` : dans les jeux de logique, le joueur formule la règle avant de la lire. Jamais de points. Ne pas l'ajouter à L'atelier de calcul : la méta-analyse sur les exemples résolus y trouve un effet négatif.
 - Un calcul raté au Sprint est gardé dans `S.rates` et revient jusqu'à trois réussites espacées.
-- Le carnet : révisions à 1, 3, 7, 16, 35 et 90 jours (`PALIERS`) ; une erreur ramène à un jour. Seul le premier essai compte.
+- Le carnet : révisions à 1, 3, 7, 16, 35 et 90 jours (`PALIERS`) ; une erreur ramène à un jour. Seul le premier essai compte. `memeMot` pardonne une faute de frappe, sauf si elle donne un autre mot espagnol (`AUTRES_ES`, hijo et hija). `motsDus` donne les plus pressés d'abord (`urgence`). `PLAN_CARNET` : un mot de plus à chaque niveau ; plus de mots nouveaux ferait prendre du retard aux révisions.
+- Les présentations : `PLAN_VISAGES` donne personnes, passions et temps ; deux niveaux ne sont jamais pareils.
 
 ### Techniques et ateliers
 
 - Écran d'avant-jeu : il doit rester léger. La technique est cachée derrière l'ampoule (`ampoule`) et prend la place de l'étude quand on l'ouvre ; elle s'ouvre seule si le joueur vient de la page Techniques. Hors atelier, une technique jamais ouverte n'est pas comptée (`noterTech`). `j.techVue` : ouverte avant le message du jour.
 - Technique acquise après 3 parties à 80 points ou plus (`ACQUISE`).
 - La technique du jour est fixée dans `j.atelier` dès l'ouverture de la journée, pour annoncer le besoin à l'accueil. `choisirAtelier` : technique ratée, puis nouvelle, puis la moins acquise. `S.ateliers` retient ce qui a été exercé à l'atelier ; voir la carte d'une technique dans un autre jeu ne compte pas.
-- Atelier de mémoire : exemple, essai guidé, essai seul, deux choix de technique qui servent de détour, puis rappel. Score : 20 % guidé, 20 % choix, 60 % rappel seul. `fam` empêche deux techniques qui conviennent toutes les deux d'être proposées ensemble.
+- Atelier de mémoire : exemple, essai guidé, essai seul, deux cas qui servent de détour, puis rappel. Score : 20 % guidé, 20 % détour, 60 % rappel seul. Le détour (`CAS`) fait appliquer la technique du jour, puis une autre déjà travaillée ; demander quelle technique convient se devinait à coup sûr. Les propositions d'un cas parlent du même sujet, sans objet d'`ACHATS`. `TAILLE` donne la quantité par niveau ; à quantité égale, `tempsSeul` raccourcit le temps.
 - L'atelier de calcul enseigne les techniques de `TOURS` : trois ouvertes au niveau 1, puis une par niveau (`TECH_JEU.atelier`). Les nombres grandissent à chaque niveau (`au` dans `gen(n)`), avec au moins sept calculs différents par technique. L'exemple montre le geste puis la raison (`pq`). Si `gen` ne produit que des calculs où une autre technique convient aussi, `calculPour` n'en trouve aucun de valable : vérifier chaque ajout.
 - L'atelier de calcul, partie mélangée : on choisit le calcul plus simple qui donne le même résultat, jamais un nom de technique (le signe du calcul le donnait : 100 % aux trois premiers niveaux). `PLUS_SIMPLE` donne, pour le début et la fin du calcul, le bon morceau puis des erreurs classiques, certaines plus grandes et d'autres plus petites ; `simplifier` les croise en quatre choix et écarte ceux qui tombent juste.
 - L'atelier de calcul : les quatre questions de choix portent sur la technique du jour et trois autres, connues d'abord, puis ouvertes à ce niveau. Au tout début, celle du jour revient deux fois, jamais d'affilée.
-- Ajouter une technique à l'atelier : `TECH`, `TECH_JEU.memo` ou `.atelier`, un seul besoin dans `BESOINS`, puis `MEMO` (mémoire) ou `TOURS`, `PLUS_SIMPLE` et `SITUATIONS` (calcul).
+- Ajouter une technique à l'atelier : `TECH`, `TECH_JEU.memo` ou `.atelier`, un seul besoin dans `BESOINS`, puis `MEMO`, `TAILLE` et `CAS` (mémoire) ou `TOURS`, `PLUS_SIMPLE` et `SITUATIONS` (calcul).
 - `ACHATS` n'a aucun article commun avec `COURSES`, et les mots étrangers sont en italien, pour ne brouiller ni le message du jour ni Le carnet.
 
 ## À améliorer
@@ -134,7 +135,7 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 - Contraste d'au moins 4,5, focus visible, clavier utilisable, `prefers-reduced-motion` respecté.
 - Lecteur d'écran : une gommette dit sa forme et sa couleur (`nomGommette`), une case de La matrice aussi son nombre et son fond (`FONDS`). Nouvelle couleur dans `C` : l'ajouter à `NOM_COULEUR`.
 - Un chiffre tapé se lit avec `chiffre(e)`, jamais `e.key` : sur un clavier français, la rangée du haut donne « & é " » sans Maj.
-- La façon de compter les points est annoncée : `points` dans `JEUX` (une ligne courte avant la partie) ou sur l'écran de règle du jeu.
+- La façon de compter les points est annoncée : `points` dans `JEUX` (une ligne courte avant la partie, ou une fonction du niveau) ou sur l'écran de règle du jeu.
 - Au clavier : une touche qui répond appelle `e.preventDefault()`, sinon elle s'écrit dans le champ suivant. Un écran redessiné après un clic replace le focus (`viser`, dans Les voisins). Le chemin se joue avec les flèches et Entrée.
 - Prénoms dans une phrase : `deNom` et `queNom`, jamais « de » ou « que » écrits à la main.
 - Sur téléphone, « Jouer » et « Vérifier » restent fixés en bas de l'écran.

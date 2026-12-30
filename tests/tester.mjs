@@ -100,7 +100,8 @@ async function jeux(l, ht, nom) {
 async function seances(acc, lent, nb) {
   const p = await simule(acc, lent), d = [];
   await p.dire(() => { const R = Date, base = new R(2026, 11, 29, 9).getTime(); window.JOUR = 0; window.Date = class extends R { constructor(...a) { a.length ? super(...a) : super(base + JOUR * 864e5); } static now() { return R.now(); } }; });
-  for (let i = 0; i < nb; i++) try { d.push(await p.dire(async i => { JOUR = i; const a = V; await seance(); if (!S.jours[cleJour()].fini) throw new Error('séance non terminée'); return (V - a) / 60000; }, i)); } catch (e) { verif(false, `séance du jour ${i}`, e.message); break; }
+  for (let i = 0; i < nb; i++) try { d.push(await p.dire(async i => { JOUR = i; const a = V, m0 = JSON.parse(JSON.stringify(S.mots || {})); await seance(); for (const k in m0) if (S.mots[k].j !== m0[k].j) (window.RETARDS ||= []).push(numeroJour(cleJour()) - numeroJour(m0[k].j)); if (!S.jours[cleJour()].fini) throw new Error('séance non terminée'); return (V - a) / 60000; }, i)); } catch (e) { verif(false, `séance du jour ${i}`, e.message); break; }
+  const ret = (await p.dire(() => window.RETARDS || [])).sort((a, b) => a - b), jour = Math.round(ret.filter(x => x <= 0).length / ret.length * 100); verif(jour >= 60 && ret.at(-1) <= 4, `Le carnet : les mots reviennent à la bonne date, ${acc * 100} % de réussite`, `${jour} % le jour prévu, retard au plus ${ret.at(-1)} j, ${ret.length} révisions`);
   const t = [...d].sort((a, b) => a - b), moy = d.reduce((a, b) => a + b, 0) / d.length;
   verif(d.length === nb && moy < 10 && t[Math.floor(nb * .9)] <= 10 && !p.erreurs.length, `${nb} séances, ${acc * 100} % de réussite, lenteur ${lent}`, `moyenne ${moy.toFixed(1)} min, 9 sur 10 sous ${t[Math.floor(nb * .9)]?.toFixed(1)}, maximum ${t.at(-1)?.toFixed(1)} ${p.erreurs.slice(0, 2).join(' ; ')}`);
 }
@@ -304,8 +305,38 @@ async function memoire() {
   } catch (e) { verif(false, 'Les chances, Le chemin, Aller-retour : dépasser son niveau ne fait pas redescendre', e.message); }
   verif(!p.erreurs.length && !q.erreurs.length, 'jeux de l’audit n° 3 sans erreur', [...p.erreurs, ...q.erreurs].slice(0, 2).join(' ; '));
 }
+/* ---------- 9. atelier de mémoire, palais, présentations, carnet (audit n° 4) ---------- */
+async function souvenirs() {
+  const p = await ouvrir(), r = await p.dire(() => {
+    const o = {}, mal = (l, v, f) => l.filter(([a, b]) => f(a, b) !== v).map(x => x.join(' / '));
+    o.refus = mal([['grand-père', 'la grand-mère'], ['mère', 'la grand-mère'], ['grandpère', 'la grand-mère'], ['sur Mars', 'sur la Lune'], ['pôle Sud', 'au pôle Nord'], ['tour de Pise', 'la tour Eiffel'], ['fermer la porte', 'fermer le gaz'], ['fermer', 'fermer le gaz'], ['appeler ma cousine', 'appeler le dentiste'], ['réserver le restaurant', 'réserver le train'], ['une rose', 'un flamant rose'], ['manteau', 'un marteau'], ['Lucie Nora Agathe', 'Nora'], ['homard trompette cactus', 'un cactus'], ['gris blanc rose', 'gris'], ['derrière', 'derrière la gare'], ['', 'un cactus']], false, memeReponse);
+    o.accord = mal([['Hguo', 'Hugo'], ['nroa', 'Nora'], ['grand mere', 'la grand-mère'], ['Eiffel', 'la tour Eiffel'], ['la lune', 'sur la Lune'], ['gaz', 'fermer le gaz'], ['téléphoner au dentiste', 'appeler le dentiste'], ['le nord', 'au pôle Nord'], ['c’est le miel', 'le miel'], ['hopital', 'près de l’hôpital'], ['lampe', 'une lampe de poche'], ['tirebouchon', 'Le Tire-Bouchon'], ['flamant', 'un flamant rose'], ['piscine', 'devant la piscine'], ['l est', 'l’est'], ['giscard', 'Giscard d’Estaing'], ['les piles', 'vérifier les piles du détecteur'], ['8h15', '8 h 15']], true, memeReponse);
+    /* Chaque réponse du jeu, telle quelle, sans accent, puis avec deux lettres inversées. */
+    const tout = [CHOSES, PRENOMS, ACHATS, OBJETS, COURSES, RUES, VILLES, TABLES, RESTOS, GARER, ANIMAUX, GAMELLES, RELAIS, POINTS, VISITES.map(x => x[0]), MOMENTS.map(x => x[1]), ITALIEN.map(x => x[1]), ORDRES.map(x => x.slice(1)), FAITS.map(x => x[2])].flat(9);
+    o.elles = tout.filter(x => !memeReponse(x, x) || !memeReponse(sansAccent(x), x));
+    let ok = 0, nb = 0; const rate = new Set(); for (const x of tout) { const m = motsUtiles(x)[0]; if (motsUtiles(x).length > 1 || m.length < 4) continue; for (let i = 1; i < m.length - 1; i++) if (m[i] !== m[i + 1]) { nb++; if (memeReponse(m.slice(0, i) + m[i + 1] + m[i] + m.slice(i + 2), x)) ok++; else rate.add(x); } }
+    o.inverses = [Math.round(ok / nb * 100), [...rate].join()];
+    o.motRefus = mal([['ojo', 'el ajo'], ['oreja', 'la oveja'], ['hermana', 'el hermano'], ['hija', 'el hijo'], ['fuego', 'el juego'], ['arena', 'la araña'], ['manzana', 'mañana'], ['cabello', 'el caballo'], ['noche', 'el coche'], ['', 'el ojo']], false, memeMot);
+    o.motAccord = mal([['prregunta', 'la pregunta'], ['ventna', 'la ventana'], ['vetnana', 'la ventana'], ['pajaro', 'el pájaro'], ['ANO', 'el año'], ['la mesa', 'la mesa']], true, memeMot);
+    o.motSoi = MOTS.filter(x => MOTS.some(y => y !== x && memeMot(y.es, x.es))).map(x => x.es);
+    /* Niveaux : deux voisins ne sont jamais pareils. */
+    o.niveaux = []; for (let n = 2; n <= 15; n++) { if (String(PLAN_VISAGES[n]) === String(PLAN_VISAGES[n - 1])) o.niveaux.push('visages ' + n); if (String(PLAN_CARNET[n]) === String(PLAN_CARNET[n - 1])) o.niveaux.push('carnet ' + n); for (const t in MEMO) if (TAILLE[t](n) === TAILLE[t](n - 1) && tempsSeul(t, n) >= tempsSeul(t, n - 1)) o.niveaux.push(`${t} ${n}`); }
+    /* Le détour : ni la longueur ni les mots repris de l'énoncé ne donnent la réponse. */
+    const regles = { longue: (q, x) => x.length, courte: (q, x) => -x.length, reprise: (q, x) => { const m = motsUtiles(q); return motsUtiles(x).filter(y => m.some(z => z.slice(0, 4) === y.slice(0, 4))).length; } }, tous = Object.values(CAS).flat();
+    o.detour = Object.entries(regles).map(([k, f]) => [k, Math.round(tous.reduce((s, [q, ...c]) => { const v = c.map(x => f(q, x)), m = Math.max(...v); return s + (v[0] === m ? 1 / v.filter(y => y === m).length : 0); }, 0) / tous.length * 100)]);
+    o.cas = Object.keys(MEMO).filter(t => CAS[t]?.length < 3 || !CAS[t] || CAS[t].some(x => new Set(x).size !== 4)); const objets = new Set(ACHATS.flatMap(motsUtiles)); o.brouille = tous.flat().filter(x => motsUtiles(x).some(y => objets.has(y)));
+    o.points = ['palais', 'visages', 'carnet', 'memo'].filter(id => { const x = JEUX[id].points; return !(typeof x === 'function' ? x(8) : x); });
+    return o; });
+  verif(!r.refus.length, 'réponses écrites : une mauvaise réponse, ou plusieurs à la fois, est refusée', r.refus.join(' ; ')); verif(!r.accord.length && !r.elles.length, 'réponses écrites : une bonne réponse abrégée est acceptée', [...r.accord, ...r.elles].join(' ; '));
+  verif(r.inverses[0] >= 97, 'réponses écrites : deux lettres inversées sont pardonnées', r.inverses.join(' % '));
+  verif(!r.motRefus.length && !r.motSoi.length, 'Le carnet : un autre mot espagnol est refusé', [...r.motRefus, ...r.motSoi].join(' ; ')); verif(!r.motAccord.length, 'Le carnet : une faute de frappe est pardonnée', r.motAccord.join(' ; '));
+  verif(!r.niveaux.length, 'Présentations, carnet, atelier de mémoire : chaque niveau change quelque chose', r.niveaux.join(', ')); verif(!r.points.length, 'Les quatre jeux de l’audit n° 4 annoncent leurs points', r.points.join());
+  verif(r.detour.every(x => x[1] <= 45), 'L’atelier de mémoire : le détour ne se devine pas (45 % au plus)', r.detour.map(x => x.join(' ')).join(' %, ') + ' %'); verif(!r.cas.length && !r.brouille.length, 'L’atelier de mémoire : cas du détour complets, sans objet de la liste', [...r.cas, ...r.brouille].join(' ; '));
+  /* Aucune liste ne recouvre un bouton, à chaque technique, au plus haut niveau. */
+  for (const [l, ht] of [[1366, 768], [375, 667]]) { const q = await simule(1, 1, l, ht); await q.dire(async () => { for (const t in MEMO) { const f = choisirAtelier; choisirAtelier = () => t; for (const n of [3, 15]) await jouerPartie('memo', n); choisirAtelier = f; } }); const d = await q.dire(() => [...DEBORDE]); verif(!d.length && !q.erreurs.length, `L’atelier de mémoire, ${l} px : les 12 techniques, boutons libres`, [...d, ...q.erreurs].slice(0, 4).join(' ; ')); }
+}
 try {
-  const lots = [contenu, logique, finitions, calcul, memoire, () => jeux(1366, 768, 'ordinateur'), () => jeux(375, 667, 'téléphone'), async () => { await usage(); await notes(); }, () => seances(.85, 1, 30), () => seances(.7, 1.3, 30)];
+  const lots = [contenu, logique, finitions, calcul, memoire, souvenirs, () => jeux(1366, 768, 'ordinateur'), () => jeux(375, 667, 'téléphone'), async () => { await usage(); await notes(); }, () => seances(.85, 1, 30), () => seances(.7, 1.3, 30)];
   /* Trois lots à la fois, dans un seul navigateur, pour ménager la mémoire. */
   await Promise.all([0, 1, 2].map(async () => { while (lots.length) await lots.shift()().catch(e => verif(false, 'test interrompu', e.stack.split('\n').slice(0, 3).join(' '))); }));
 } finally { ws.close(); nav.kill(); serveur.close(); await new Promise(r => nav.exitCode !== null ? r() : nav.once('exit', r)); rmSync(profil, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }

@@ -7,19 +7,35 @@ const enonce = (...t) => h('p', { class: 'enonce' }, ...t);
 /* ================= RÉPONSES ÉCRITES ================= */
 /* On cherche d'abord seul, puis, en cas d'échec, on reconnaît parmi quatre choix, pour la moitié des points. */
 const sansAccent = t => t.toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-const MOTS_VIDES = new Set('le la les l un une des du de d au aux a dans sous derriere fond rue avenue place quai deux vieux en et pour'.split(' '));
+const MOTS_VIDES = new Set('le la les l un une des du de d au aux a c dans sous derriere devant pres sur chez fond rue avenue place quai deux vieux en et pour mon ma mes'.split(' '));
 const motsUtiles = t => sansAccent(t).split(/[^a-z]+/).filter(x => x && !MOTS_VIDES.has(x));
+/* Nombre de fautes entre deux mots : lettre oubliée, ajoutée, remplacée, ou deux voisines inversées. */
 function distance(a, b) {
-  let l = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) { const m = [i]; for (let j = 1; j <= b.length; j++) m[j] = Math.min(l[j] + 1, m[j - 1] + 1, l[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); l = m; }
-  return l[b.length];
+  const m = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b.length; j++) m[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    m[i][j] = Math.min(m[i - 1][j] + 1, m[i][j - 1] + 1, m[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) m[i][j] = Math.min(m[i][j], m[i - 2][j - 2] + 1);
+  }
+  return m[a.length][b.length];
 }
-/* Tolérant sur les accents, les articles et une faute de frappe ; strict sur les nombres. */
+/* Ces mots ne suffisent pas à eux seuls : « tour » ne dit pas la tour Eiffel, « grand » ne dit pas la grand-mère.
+   Le verbe d'un geste non plus : « fermer » ne dit pas quoi. */
+const MOTS_FAIBLES = new Set('tour pole grand mere rose rouge bleu gauche petit secs pliantes poche laine sauter pied bord coin salle haut trois tire temps epoque moyen age directs'.split(' '));
+const VERBE = /(er|ir|ire|dre)$/;
+/* Tous les mots que le jeu fait retenir : en citer un à la place ou en plus du bon n'est ni une faute de frappe, ni une précision. */
+const singulier = x => x.length > 3 ? x.replace(/[sx]$/, '') : x;
+let connus = null;
+const motsConnus = () => connus ||= new Set([PRENOMS, CHOSES, ACHATS, OBJETS, COURSES, MOTS.map(x => x.f), ITALIEN.map(x => x[1]), FAITS.map(x => [x[2], x[3]]), ORDRES.map(x => x.slice(1)), MOMENTS.map(x => x[1].split(' ').slice(1).join(' ')), RUES, VILLES, TABLES, RESTOS, GARER, ANIMAUX, GAMELLES, RELAIS, POINTS, VISITES.map(x => x[0])].flat(9).flatMap(motsUtiles).map(singulier));
+/* Tolérant sur les accents, les articles et une faute de frappe ; strict sur les nombres, et une seule réponse à la fois. */
 function memeReponse(r, bon) {
   bon = String(bon); r = String(r);
   if (/\d/.test(bon)) return (r.match(/\d+/g) || []).map(Number).join() === bon.match(/\d+/g).map(Number).join();
-  const a = motsUtiles(r), b = motsUtiles(bon), pareil = (x, y) => distance(x, y) <= (y.length >= 9 ? 2 : y.length >= 4 ? 1 : 0);
-  return b.filter(y => a.some(x => pareil(x, y))).length >= Math.ceil(b.length / 2) && a.length <= b.length + 2;
+  const a = motsUtiles(r.replace(/^c.est /i, '')), b = motsUtiles(bon), connu = x => motsConnus().has(singulier(x));
+  const pareil = (x, y) => singulier(x) === singulier(y) || !connu(x) && distance(x, y) <= (y.length >= 9 ? 2 : y.length >= 4 ? 1 : 0);
+  if (a.join('') === b.join('')) return true;
+  const trouves = b.filter(y => a.some(x => pareil(x, y))), enTrop = a.filter(x => !b.some(y => pareil(x, y)));
+  if (enTrop.length > 2 || enTrop.some(connu)) return false;
+  return trouves.length === b.length || trouves.some(y => !MOTS_FAIBLES.has(y) && !(y === b[0] && VERBE.test(y)));
 }
 async function rappelLibre(p, { bon, o, rendu, mieux = 'Oui !' }) {
   p.solution = bon; const r = await p.ecrire(), ok = memeReponse(r, bon);
@@ -31,16 +47,23 @@ async function rappelLibre(p, { bon, o, rendu, mieux = 'Oui !' }) {
 }
 /* Citer de mémoire les éléments d'une liste, un par un. Renvoie les éléments trouvés. */
 async function citer(p, liste, essais) {
-  const trouves = [], cites = h('div', { class: 'sac large' });
-  for (let i = 0; i < essais && trouves.length < liste.length; i++) {
+  const trouves = [], cites = h('div', { class: 'sac large' }); let faits = 0;
+  while (faits < essais && trouves.length < liste.length) {
     vider(p.zone, cites); p.solution = liste.find(x => !trouves.includes(x));
-    const r = await p.ecrire(trouves.length || i ? 'J’ai fini' : 'Je ne sais plus'); if (!r) break;
-    const x = liste.find(y => !trouves.includes(y) && memeReponse(r, y)), double = trouves.some(y => memeReponse(r, y));
-    if (x) trouves.push(x); if (double) i--;
-    son.clic(); if (!double) cites.append(h('span', { class: 'etiq' }, x || r));
+    const r = await p.ecrire(faits ? 'J’ai fini' : 'Je ne sais plus'); if (!r) break;
+    /* Plusieurs éléments écrits d'un coup : chacun compte pour un essai. */
+    for (const mot of r.split(/\s*[,;]\s*|\s+et\s+/).filter(Boolean)) {
+      if (faits >= essais) break;
+      if (trouves.some(y => memeReponse(mot, y))) continue;
+      const x = liste.find(y => !trouves.includes(y) && memeReponse(mot, y));
+      faits++; if (x) trouves.push(x); cites.append(h('span', { class: 'etiq' }, x || mot));
+    }
+    son.clic();
   }
   return trouves;
 }
+/* La consigne d'une liste à citer : le nombre d'essais est annoncé. */
+const citerTous = (N, quoi) => `${quoi} Écris-les un par un, en ${N + 1} essais.`;
 
 /* Temps passé à jouer depuis `debut` : formuler une règle prend le temps qu'il faut, sans raccourcir la partie. */
 const tempsJoue = (p, debut) => horloge() - debut - (p.explique || 0);
@@ -181,13 +204,15 @@ function gens(k) {
     return { nom: homme ? g.pop() : f.pop(), metier: met[i], peau: pioche(peaux), chev: ch[(i * 2 + rnd(0, 1)) % 5], coupe: coupes[i], lun: Math.random() < .4, barbe: homme && Math.random() < .55, haut: hauts[i], fond: fonds[i], bouche: Math.random() < .5 };
   });
 }
+/* Par niveau : personnes, passions demandées, secondes par personne. Une seule marche à la fois, jamais deux niveaux pareils. */
+const PLAN_VISAGES = [, [3, 0, 4.5], [4, 0, 4.5], [4, 2, 5.5], [5, 2, 5.5], [5, 3, 5.5], [6, 3, 5.5], [6, 4, 5.3], [7, 4, 5.3], [7, 5, 5.1], [7, 7, 5], [8, 7, 4.8], [8, 8, 4.6], [8, 8, 4.2], [8, 8, 3.8], [8, 8, 3.4]];
 async function jeuVisages(p, n) {
-  const k = borne(2 + Math.ceil(n / 2), 3, 8), avecMetier = n >= 4;
+  const [k, nm, s] = PLAN_VISAGES[n], avecMetier = nm > 0;
   const g = gens(k), scores = []; p.solution = g;
-  const nq = avecMetier ? k + (n > 10 ? k : 3) : k; p.manches(nq);
+  const nq = k + nm; p.manches(nq);
   p.consigne(avecMetier ? 'Retiens le prénom et la passion de chacun.' : 'Retiens le prénom de chacun.');
   vider(p.zone, h('div', { class: 'galerie' }, g.map(x => h('figure', {}, visage(x), h('figcaption', {}, h('b', {}, x.nom), avecMetier && h('span', {}, x.metier))))));
-  await p.observer(k * (n > 10 ? 6500 - n * 200 : avecMetier ? 5500 : 4200), 'Je les connais');
+  await p.observer(k * s * 1000, 'Je les connais');
   const poser = async (x, champ) => {
     const o = melange([x[champ], ...tirer(g.filter(y => y !== x).map(y => y[champ]), 3)]);
     vider(p.zone, h('div', { class: 'portrait' }, visage(x)));
@@ -198,7 +223,7 @@ async function jeuVisages(p, n) {
     await p.verdict(bon, bon ? 'Oui !' : `C’était : ${x[champ]}.`, bon ? 800 : 1900);
   };
   for (const x of melange(g)) await poser(x, 'nom');
-  if (avecMetier) for (const x of tirer(g, nq - k)) await poser(x, 'metier');
+  if (avecMetier) for (const x of tirer(g, nm)) await poser(x, 'metier');
   return { score: moyenne(scores), detail: `${scores.filter(s => s === 100).length} réponses trouvées seul sur ${nq}`, m: k };
 }
 
@@ -213,14 +238,15 @@ const LIEUX = [
   ['la baignoire', '<path d="M3 12h18v2a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zM6 12V5a2 2 0 0 1 4 0M7 19v2M17 19v2"/>'], ['le balcon', '<path d="M3 12h18M3 20h18M5 12v8M9.500 12v8M14.500 12v8M19 12v8M7 9a5 5 0 0 1 10 0"/>']];
 const CHOSES = ['un homard', 'une trompette', 'un cactus', 'une échelle', 'un pingouin', 'une pastèque', 'un parachute', 'une ancre', 'un tambour', 'une girafe', 'un aimant', 'une citrouille', 'un violon', 'une tortue', 'un casque', 'une bougie', 'un hérisson', 'une montgolfière', 'un marteau', 'une cloche', 'un flamant rose', 'une valise', 'un ananas', 'une couronne', 'un robot', 'une fontaine', 'un skateboard', 'une loupe', 'un crocodile', 'une guirlande', 'un igloo', 'une boussole', 'un trésor', 'une fusée', 'un poulpe', 'une brouette'];
 const dessinLieu = i => { const e = h('span', { class: 'lieu', 'aria-hidden': 'true' }); e.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${LIEUX[i][1]}</svg>`; return e; };
+const tempsLieu = n => Math.max(4500, 11000 - n * 430);
 async function jeuPalais(p, n) {
-  const k = borne(4 + Math.floor(n * .55), 4, 12), t = melange(CHOSES), mots = t.slice(0, k), scores = [];
+  const k = borne(4 + Math.floor(n * .55), 4, 12), ms = tempsLieu(n), t = melange(CHOSES), mots = t.slice(0, k), scores = [];
   p.manches(0);
   for (let i = 0; i < k; i++) {
     p.consigne(`Imagine ${mots[i]} ici, en pleine action.`);
     vider(p.zone, h('div', { class: 'scene' }, dessinLieu(i), h('p', {}, maj1(LIEUX[i][0])), h('b', {}, maj1(mots[i]))));
     p.solution = mots;
-    await p.observer(Math.max(4500, 11000 - n * 430), i < k - 1 ? 'Lieu suivant' : 'J’ai fait le tour');
+    await p.observer(ms, i < k - 1 ? 'Lieu suivant' : 'J’ai fait le tour');
   }
   p.consigne('Respire. On refait le tour de la maison.'); vider(p.zone); await p.attendre(2200);
   p.manches(k); const pool = melange(t.slice(0, k + 5));
@@ -644,20 +670,33 @@ const MOTS = `la mesa|la table;la silla|la chaise;la ventana|la fenêtre;la puer
 const PALIERS = [1, 3, 7, 16, 35, 90];
 /* L'article, la casse et les accents ne comptent pas : on teste le mot, pas le clavier. */
 const nuMot = t => t.trim().toLowerCase().replace(/^(el|la|los|las|un|una)\s+/, '').normalize('NFD').replace(/[^a-z]/g, '');
+/* Une faute de frappe passe, sauf si elle donne un autre mot : un autre mot du Carnet, le même au masculin ou au féminin
+   (hijo, hija), ou un mot espagnol courant à une lettre du bon. */
+const AUTRES_ES = new Set('cabello noche valle casa cara capa misa hora lecho beso litro pero pata peso piso mosca foca barca callo caldo cuello suelo pueblo menta mancha planta puerto cuadro lluvioso raro foro hombro cierto siento cena reja teja bota rosca poco loco fiesta tiempo olla villa milla silbo seta'.split(' '));
+function memeMot(r, bon) {
+  const a = nuMot(r), b = nuMot(bon); if (a === b) return true;
+  if (b.length < 4 || distance(a, b) > 1 || AUTRES_ES.has(a) || MOTS.some(x => nuMot(x.es) === a)) return false;
+  return !(a.slice(0, -1) === b.slice(0, -1) && /[oa]$/.test(a) && /[oa]$/.test(b));
+}
+/* Par niveau : mots nouveaux, puis mots à revoir au plus. Un mot de plus à chaque niveau. */
+const PLAN_CARNET = [, [3, 4], [3, 5], [4, 5], [4, 6], [5, 6], [5, 7], [5, 8], [6, 8], [6, 9], [6, 10], [6, 11], [7, 11], [7, 12], [7, 13], [7, 14]], tempsMot = n => 9200 - n * 200;
 function choisirMots(n, auj = cleJour()) {
-  const s = S.mots ||= {}, vus = MOTS.filter(x => s[x.es]).sort((a, b) => s[a.es].j < s[b.es].j ? -1 : 1);
-  const dus = vus.filter(x => s[x.es].j <= auj).slice(0, 6), neufs = tirer(MOTS.filter(x => !s[x.es]), Math.min(2 + Math.ceil(n / 3), 9 - dus.length));
-  if (dus.length + neufs.length < 3) dus.push(...vus.filter(x => !dus.includes(x)).slice(0, 5));
+  const s = S.mots ||= {}, [nb, revus] = PLAN_CARNET[n], tous = motsDus(auj), dus = tous.slice(0, revus);
+  /* Trop de mots en attente : on en apprend moins, le temps de rattraper. */
+  const neufs = tirer(MOTS.filter(x => !s[x.es]), Math.max(2, nb - Math.max(0, tous.length - revus)));
+  if (dus.length + neufs.length < 3) dus.push(...MOTS.filter(x => s[x.es] && !dus.includes(x)).sort((a, b) => s[a.es].j < s[b.es].j ? -1 : 1).slice(0, 5));
   return { dus, neufs };
 }
-const motsDus = c => MOTS.filter(x => S.mots?.[x.es]?.j <= c).sort((a, b) => S.mots[a.es].j < S.mots[b.es].j ? -1 : 1);
+/* Les plus pressés d'abord : un jour de retard compte beaucoup pour un mot appris hier, peu pour un mot revu tous les 90 jours. */
+const urgence = (x, c) => { const { b, j } = S.mots[x.es]; return (numeroJour(c) - numeroJour(j) + 1) / PALIERS[b]; };
+const motsDus = c => MOTS.filter(x => S.mots?.[x.es]?.j <= c).sort((a, b) => urgence(b, c) - urgence(a, c));
 async function testerMots(p, liste, auj) {
   const scores = [], file = melange(liste).map(x => ({ x, essai: 0 })); let revus = 0; S.mots ||= {}; p.manches(file.length);
   while (file.length) {
     const { x, essai } = file.shift(); p.solution = x.es;
     p.consigne(essai ? 'On y revient. Et en espagnol ?' : 'Et en espagnol ?');
     vider(p.zone, enonce(x.f)); const r = await p.ecrire('Je ne sais plus', 'es');
-    const bon = nuMot(r) === nuMot(x.es);
+    const bon = memeMot(r, x.es), exact = nuMot(r) === nuMot(x.es);
     if (!essai) {
       /* Seul le premier essai compte. Une révision faite en avance ne fait pas monter de palier. */
       const a = S.mots[x.es], connu = !!a, avance = a && a.j > auj, b = !bon ? 0 : !a ? 0 : avance ? a.b : Math.min(a.b + 1, PALIERS.length - 1);
@@ -665,13 +704,13 @@ async function testerMots(p, liste, auj) {
       sauver(); scores.push(bon ? 100 : 0); p.manche(bon ? 100 : 0); if (bon && connu) revus++;
     }
     if (!bon && essai < 2) file.splice(Math.min(3, file.length), 0, { x, essai: essai + 1 });
-    await p.verdict(bon, bon ? `Oui : ${x.es}.` : `C’était : ${x.es}. Redis-le avant de continuer.`, bon ? 800 : 0);
+    await p.verdict(bon, bon ? `${exact ? 'Oui' : 'Oui, à une lettre près'} : ${x.es}.` : `C’était : ${x.es}. Redis-le avant de continuer.`, bon ? exact ? 800 : 1500 : 0);
   }
   return { scores, revus };
 }
-/* Trois mots à revoir au début des séances où Le carnet n'est pas au programme. */
-async function reviserMots(p, c) {
-  const l = motsDus(c).slice(0, 3); if (!l.length) return null;
+/* Quelques mots à revoir au début des séances où Le carnet n'est pas au programme. */
+async function reviserMots(p, c, nb) {
+  const l = motsDus(c).slice(0, nb); if (!l.length) return null;
   const { scores } = await testerMots(p, l, c); return { score: moyenne(scores) };
 }
 async function jeuCarnet(p, n) {
@@ -680,7 +719,7 @@ async function jeuCarnet(p, n) {
   for (const [i, x] of neufs.entries()) {
     p.consigne(`Nouveau mot, ${i + 1} sur ${neufs.length} : trouve-lui une image.`); p.solution = null;
     vider(p.zone, h('div', { class: 'mot-neuf' }, h('b', { lang: 'es' }, x.es), h('p', {}, x.f)));
-    await p.observer(9000, 'Mot suivant');
+    await p.observer(tempsMot(n), i < neufs.length - 1 ? 'Mot suivant' : 'Place au test');
   }
   const { scores, revus } = await testerMots(p, [...dus, ...neufs], auj);
   const solides = Object.values(S.mots).filter(x => x.b >= 1).length;
@@ -885,11 +924,11 @@ const DOMAINES = { memoire: ['Mémoire', C.bleu, 'rond'], vitesse: ['Vitesse', '
 const JEUX = {
   chemin: { nom: 'Le chemin', d: 'memoire', f: 'goutte', c: C.cyan, unite: ['Plus long chemin réussi', 1, 'cases'], regle: 'Un chemin s’allume case après case. Refais-le dans le même ordre.', points: 'Chemin exact : 100 points, sinon 45 au plus.', jouer: jeuChemin },
   chiffres: { nom: 'Aller-retour', d: 'memoire', f: 'lune', c: C.violet, unite: ['Plus longue suite retenue', 1, 'chiffres'], regle: 'Des chiffres défilent. Redonne-les dans l’ordre, puis à l’envers une fois sur deux.', points: 'Suite exacte : 100 points, sinon 45 au plus.', jouer: jeuChiffres },
-  palais: { nom: 'Le palais', d: 'memoire', f: 'fleur', c: C.orange, unite: ['Objets retrouvés', 1, 'objets'], regle: 'Fais le tour d’une maison et dépose un objet dans chaque lieu. Refais ensuite le tour pour les retrouver.', jouer: jeuPalais },
-  visages: { nom: 'Les présentations', d: 'memoire', f: 'rond', c: C.bleu, unite: ['Personnes à retenir', 1, 'visages'], regle: 'On te présente plusieurs personnes. Retrouve ensuite le prénom de chacune.', jouer: jeuVisages },
+  palais: { nom: 'Le palais', d: 'memoire', f: 'fleur', c: C.orange, unite: ['Objets retrouvés', 1, 'objets'], regle: 'Fais le tour d’une maison et dépose un objet dans chaque lieu. Refais ensuite le tour pour les retrouver.', points: n => `Écrit seul : 100 points. Reconnu parmi des choix : 50. Au plus ${Math.round(tempsLieu(n) / 1000)} secondes par lieu.`, jouer: jeuPalais },
+  visages: { nom: 'Les présentations', d: 'memoire', f: 'rond', c: C.bleu, unite: ['Personnes à retenir', 1, 'visages'], regle: 'On te présente plusieurs personnes. Retrouve ensuite le prénom de chacune.', points: n => `Prénom écrit seul : 100 points, reconnu : 50.${PLAN_VISAGES[n][1] ? ' On te demandera aussi des passions.' : ''} ${Math.round(PLAN_VISAGES[n][0] * PLAN_VISAGES[n][2])} secondes pour tout retenir.`, jouer: jeuVisages },
   deja: { nom: 'Déjà vu', d: 'memoire', f: 'coeur', c: C.rose, unite: ['Écart maîtrisé', 1, 'tours'], regle: 'Des gommettes défilent. Repère celles qui reviennent après un nombre précis de tours.', points: 'Un oubli retire 17 points, une fausse alerte 11.', jouer: jeuDeja },
-  carnet: { nom: 'Le carnet', d: 'memoire', f: 'etoile', c: C.vert, unite: ['Mots retrouvés après un jour ou plus', 1, 'mots'], regle: 'Apprends quelques mots d’espagnol. Ils reviendront demain, puis de plus en plus tard.', jouer: jeuCarnet },
-  memo: { nom: 'L’atelier de mémoire', d: 'memoire', f: 'carre', c: C.jaune, unite: ['Techniques déjà réussies', 1, 'techniques'], regle: 'Apprends une technique de mémorisation sur un exemple, puis sers-t’en seul.', jouer: (...a) => jeuMemo(...a) },
+  carnet: { nom: 'Le carnet', d: 'memoire', f: 'etoile', c: C.vert, unite: ['Mots retrouvés après un jour ou plus', 1, 'mots'], regle: 'Apprends quelques mots d’espagnol. Ils reviendront dans tes prochaines séances, de plus en plus espacés.', points: n => `Seul le premier essai de chaque mot compte. ${Math.round(tempsMot(n) / 1000)} secondes par mot nouveau.`, jouer: jeuCarnet },
+  memo: { nom: 'L’atelier de mémoire', d: 'memoire', f: 'carre', c: C.jaune, unite: ['Techniques déjà réussies', 1, 'techniques'], regle: 'Apprends une technique de mémorisation sur un exemple, puis sers-t’en seul.', points: 'Essai guidé : 20 points. Détour : 20. Rappel seul : 60. Un choix juste après un oubli vaut la moitié.', jouer: (...a) => jeuMemo(...a) },
   coup: { nom: 'Coup d’œil', d: 'vitesse', f: 'etoile', c: C.jaune, unite: ['Temps d’affichage le plus court', -1, 'ms'], regle: 'Une image apparaît en un éclair. Dis ce qu’il y avait au centre, et où était l’étoile.', jouer: jeuCoup },
   sprint: { nom: 'Le sprint', d: 'calcul', f: 'triangle', c: C.rouge, unite: ['Réponses justes en une minute', 1, 'réponses'], regle: 'Une minute de calcul mental. Enchaîne le plus de réponses justes possible.', jouer: jeuSprint },
   jongleur: { nom: 'Le jongleur', d: 'calcul', f: 'rond', c: C.orange, unite: ['Lettres retenues en calculant', 1, 'lettres'], regle: 'Vérifie un calcul, retiens une lettre, et recommence. À la fin, redonne toutes les lettres dans l’ordre.', points: 'Série sans faute : 100 points, sinon 45 au plus. Les calculs comptent aussi.', jouer: jeuJongleur },
@@ -1021,7 +1060,7 @@ async function memoriserMessage(p, msg, t, surVue) {
 }
 async function rappelerMessage(p, msg) {
   if (msg.liste) {
-    const N = msg.liste.length; p.manches(0); p.consigne(`Quels étaient les ${N} articles de la liste ? Écris-les un par un.`);
+    const N = msg.liste.length; p.manches(0); p.consigne(citerTous(N, `Quels étaient les ${N} articles de la liste ?`));
     const cites = await citer(p, msg.liste, N + 1), reste = msg.liste.filter(x => !cites.includes(x));
     if (!reste.length) { await p.verdict(true, 'Liste complète, sans aide !', 1500); return { score: 100, detail: `${N} articles retrouvés sur ${N}` }; }
     /* Ce qui manque, on essaie de le reconnaître, pour la moitié des points. */

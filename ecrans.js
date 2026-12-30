@@ -11,8 +11,8 @@ function jourCourant() {
     const loin = messageDu(c); if (loin) j.ancien = loin.j;
     /* Après une longue pause, le dernier message peut être aussi celui à revoir : on ne le demande qu'une fois. */
     if (S.precedent && S.precedent.j < c && S.precedent.j !== j.ancien) j.hier = S.precedent.message;
-    /* Une seule révision en plus par jour, pour rester sous les dix minutes : les mots attendront demain. */
-    if (!j.ancien && !j.prog.includes('carnet') && motsDus(c).length) j.mots = true;
+    /* Les mots du Carnet reviennent même les jours d'ancien message, mais moins nombreux (reviserMots), pour rester sous les dix minutes. */
+    if (!j.prog.includes('carnet') && motsDus(c).length) j.mots = true;
   } else if (!j.prog) {
     /* Journée commencée avec l'ancienne liste de jeux : terminée, on la garde ; en cours, on la relance. */
     if (j.fini) j.prog = Object.keys(j.scores).filter(id => JEUX[id]);
@@ -24,7 +24,7 @@ function jourCourant() {
   }
   /* Séance pas encore commencée quand l'atelier du jour est arrivé : on lui fait sa place. */
   if (!j.fini && !j.etape && !j.atelier && !Object.keys(j.scores).length) {
-    j.prog = programme(c); delete j.mots; if (!j.ancien && !j.prog.includes('carnet') && motsDus(c).length) j.mots = true;
+    j.prog = programme(c); delete j.mots; if (!j.prog.includes('carnet') && motsDus(c).length) j.mots = true;
   }
   const a = j.prog.find(estAtelier); if (a && !j.fini && !j.atelier) j.atelier = choisirAtelier(a);
   return [c, j];
@@ -147,7 +147,7 @@ async function lancer(id, quitter, etapeTxt, voulue) {
   const t = voulue || (estAtelier(id) ? choisirAtelier(id) : choisirTech(id)), b = estAtelier(id) && besoinDe(t);
   let vue = !!b;
   p.consigne(b ? b.nom : J.nom);
-  vider(p.zone, h('div', { class: 'intro avant', style: `--d:${coul}` }, gommette(J.f, J.c, 'geante'), h('p', { class: 'regle' }, b ? b.cas : J.regle), J.points && h('p', { class: 'info points-jeu' }, J.points), niveauJeu(id), ampoule(t, id, voulue && !b, () => { vue = true; }, etudeJeu(id))));
+  vider(p.zone, h('div', { class: 'intro avant', style: `--d:${coul}` }, gommette(J.f, J.c, 'geante'), h('p', { class: 'regle' }, b ? b.cas : J.regle), J.points && h('p', { class: 'info points-jeu' }, typeof J.points === 'function' ? J.points(niveau(id)) : J.points), niveauJeu(id), ampoule(t, id, voulue && !b, () => { vue = true; }, etudeJeu(id))));
   await p.continuer(b ? 'Apprendre la technique' : 'Jouer');
   vider(p.zone); p.engagee = true;
   const r = await J.jouer(p, niveau(id), t);
@@ -188,7 +188,7 @@ async function seance() {
       const a = ARCHIVES().find(x => x.j === j.ancien);
       if (a) { const p = plateau(C.violet, accueil, txt), r = await rappelerLoin(p, a, c); p.tuer(); S.hist.push({ j: c, id, s: r.score, n: 1 }); }
     } else if (id === 'mots') {
-      const p = plateau(DOMAINES.memoire[1], accueil, txt), r = await reviserMots(p, c); p.tuer(); if (r) S.hist.push({ j: c, id, s: r.score, n: 1 });
+      const p = plateau(DOMAINES.memoire[1], accueil, txt), r = await reviserMots(p, c, j.ancien ? 2 : 4); p.tuer(); if (r) S.hist.push({ j: c, id, s: r.score, n: 1 });
     } else if (id === 'message') {
       const p = plateau(C.violet, accueil, txt); j.tech ||= choisirTech('rappel'); await memoriserMessage(p, j.message, j.tech, () => { j.techVue = true; sauver(); }); p.tuer();
     } else if (id === 'rappel') {
