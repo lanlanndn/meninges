@@ -1,4 +1,4 @@
-/* L'œil du peintre : huit peintres morts depuis plus de 70 ans, dix tableaux chacun (le jeu est dans jeux.js, jeuPeintre).
+/* L'œil du peintre : huit peintres morts depuis plus de 70 ans, quinze tableaux chacun (le jeu est dans jeux.js, jeuPeintre).
    Chaque tableau : [fichier de tableaux/, rôle, titre, collection, page Wikimedia Commons, licence].
    Rôle A : montré à l'apprentissage ; T : réservé au test. Les noms de fichiers ne disent rien du peintre. */
 const SOURCE_TABLEAUX = 'https://commons.wikimedia.org/wiki/';
@@ -15,6 +15,11 @@ const PEINTRES = {
     ['369e6deb', 'T', 'La Dentellière', 'Département des peintures du musée du Louvre', 'File:Johannes_Vermeer_-_The_lacemaker_(c.1669-1671).jpg', 'domaine public'],
     ['bf7010da', 'A', 'La Leçon de musique', 'Royal Collection', 'File:Johannes_Vermeer_-_Lady_at_the_Virginal_with_a_Gentleman,_%27The_Music_Lesson%27_-_Google_Art_Project.jpg', 'domaine public'],
     ['191f39e3', 'T', 'La Fille au chapeau rouge', 'National Gallery of Art', 'File:Vermeer_-_Girl_with_a_Red_Hat.JPG', 'domaine public'],
+    ['56031a44', 'T', 'Le Géographe', 'Musée Städel', 'File:Johannes_Vermeer,_Der_Geograf,_1669.png', 'domaine public'],
+    ['205b7eb3', 'T', 'La Femme en bleu lisant une lettre', 'Rijksmuseum', 'File:Vermeer,_Johannes_-_Woman_reading_a_letter_-_ca._1662-1663.jpg', 'domaine public'],
+    ['7f1f162a', 'T', 'La Lettre d’amour', 'Rijksmuseum', 'File:Johannes_Vermeer_-_%27De_liefdesbrief%27_-_Google_Art_Project.jpg', 'domaine public'],
+    ['725cbf1b', 'T', 'Le Verre de vin', 'Gemäldegalerie', 'File:Jan_Vermeer_van_Delft_-_The_Glass_of_Wine_-_Google_Art_Project.jpg', 'domaine public'],
+    ['753f1967', 'T', 'Femme écrivant une lettre et sa servante', 'Galerie nationale d’Irlande', 'File:Woman_writing_a_letter,_with_her_maid,_by_Johannes_Vermeer.jpg', 'domaine public'],
   ] },
   hooch: { nom: 'Pieter de Hooch', proche: 'vermeer', vue: 'Des portes et des pièces en enfilade, des dallages en perspective, des rouges chauds, la lumière du dehors au fond.', toiles: [
     ['be7f7487', 'A', 'La Cour d’une maison à Delft', 'National Gallery', 'File:Pieter_de_Hooch_-_The_Courtyard_of_a_House_in_Delft.jpg', 'domaine public'],
@@ -27,6 +32,11 @@ const PEINTRES = {
     ['2b5f50f7', 'T', 'La Famille delftoise', 'Académie des beaux-arts de Vienne', 'File:Pieter_de_Hooch_013.jpg', 'domaine public'],
     ['1cf2d748', 'A', 'Les joueurs de golf', 'National Trust', 'File:Pieter_de_Hooch_-_The_Golf_Players_-_c.1658.jpg', 'domaine public'],
     ['5cc8a86d', 'T', 'Une cour avec un homme fumant et une femme buvant', 'Mauritshuis', 'File:Pieter_de_Hooch_-_A_Man_Smoking_and_a_Woman_Drinking_in_a_Courtyard_-_835_-_Mauritshuis.jpg', 'domaine public'],
+    ['0c3c7cab', 'T', 'Le Devoir d’une mère', 'Rijksmuseum', 'File:Een_moeder_die_het_haar_van_haar_kind_reinigt,_bekend_als_%E2%80%98Moedertaak%E2%80%99_Rijksmuseum_SK-C-149.jpeg', 'domaine public'],
+    ['8e1f9fc0', 'T', 'La Visite', 'Metropolitan Museum of Art', 'File:Pieter_de_Hooch_-_The_Visit_-_WGA11684.jpg', 'domaine public'],
+    ['41db3b06', 'T', 'La Peseuse d’or', 'Gemäldegalerie', 'File:Pieter_de_Hooch_(1629_-_in_oder_nach_1679)_-_Woman_weighing_Gold_-_1401B_-_Gem%C3%A4ldegalerie.jpg', 'domaine public'],
+    ['8be42fa0', 'T', 'Une femme buvant avec deux hommes', 'National Gallery', 'File:Pieter_de_Hooch_-_A_Woman_Drinking_with_Two_Men_-_WGA11694.jpg', 'domaine public'],
+    ['00c12378', 'T', 'Personnages dans une arrière-cour', 'Rijksmuseum', 'File:Pieter_de_Hooch003.jpg', 'domaine public'],
   ] },
   monet: { nom: 'Monet', proche: 'sisley', vue: 'Des touches séparées et rapides, des reflets et des brumes, des couleurs qui changent avec l’heure.', toiles: [
     ['2682c49c', 'A', 'Impression, Soleil levant', 'Musée Marmottan Monet', 'File:Monet_-_Impression,_Sunrise.jpg', 'domaine public'],
@@ -39,6 +49,11 @@ const PEINTRES = {
     ['09960708', 'T', 'Le Pont de l’Europe, gare Saint-Lazare', 'Musée Marmottan Monet', 'File:Claude_Monet,_1877,_Pont_de_l%27Europe_(cropped).jpg', 'domaine public'],
     ['94fa04b9', 'A', 'La Japonaise', 'Musée des Beaux-Arts de Boston', 'File:Claude_Monet_-_La_Japonaise_(Museum_of_Fine_Arts,_Boston).jpg', 'domaine public'],
     ['2d7103b9', 'T', 'Étretat, mer agitée', 'Musée des Beaux-Arts de Lyon', 'File:Monet-Mer_agit%C3%A9e_%C3%A0_Etretat-MBA-Lyon.jpg', 'domaine public'],
+    ['ee579541', 'T', 'La Grenouillère', 'Metropolitan Museum of Art', 'File:Claude_Monet_La_Grenouill%C3%A9re.jpg', 'domaine public'],
+    ['f912a4ab', 'T', 'Terrasse à Sainte-Adresse', 'Metropolitan Museum of Art', 'File:Claude_Monet_-_Jardin_%C3%A0_Sainte-Adresse.jpg', 'domaine public'],
+    ['24bf7d9a', 'T', 'La Rue Montorgueil', 'Musée d’Orsay', 'File:Claude_Monet_-_The_Rue_Montorgueil_in_Paris._Celebration_of_June_30,_1878_-_Google_Art_Project.jpg', 'domaine public'],
+    ['1f9e34ec', 'T', 'Régates à Argenteuil', 'Musée d’Orsay', 'File:Claude_Monet_-_Regattas_at_Argenteuil_-_Google_Art_Project.jpg', 'domaine public'],
+    ['f7b1a396', 'T', 'La Charrette. Route sous la neige à Honfleur', 'Musée d’Orsay', 'File:Monet,_A_Cart_on_the_Snowy_Road_at_Honfleur_(1865_or_1867).jpg', 'domaine public'],
   ] },
   sisley: { nom: 'Sisley', proche: 'monet', vue: 'De grands ciels clairs, des villages et des rivières calmes, une petite touche régulière, des bleus et des verts tendres.', toiles: [
     ['ff53526d', 'A', 'L’Inondation à Port-Marly', 'Musée d’Orsay', 'File:La_inundaci%C3%B3n_en_Port_Marly,_por_Alfred_Sisley.jpg', 'domaine public'],
@@ -51,6 +66,11 @@ const PEINTRES = {
     ['23326c9e', 'T', 'La Seine à Bougival', 'Metropolitan Museum of Art', 'File:Alfred_Sisley_018.jpg', 'domaine public'],
     ['6d4ccff8', 'A', 'Le Canal Saint-Martin', 'Musée d’Orsay', 'File:Alfred_Sisley_035.jpg', 'domaine public'],
     ['04302b02', 'T', 'Rue de la Chaussée à Argenteuil', 'Musée d’Orsay', 'File:Alfred_Sisley_048.jpg', 'domaine public'],
+    ['fd2537e9', 'T', 'Le Canal du Loing', 'Musée d’Orsay', 'File:Alfred_Sisley_-_The_Loing%27s_Canal_-_Google_Art_Project.jpg', 'domaine public'],
+    ['415f8a3b', 'T', 'Village de Voisins', 'Musée d’Orsay', 'File:Alfred_Sisley_024.jpg', 'domaine public'],
+    ['54253aa6', 'T', 'La Prairie', 'National Gallery of Art', 'File:Meadow,_Alfred_Sisley,_1875.jpg', 'domaine public'],
+    ['4c0db9a1', 'T', 'Allée de peupliers aux environs de Moret-sur-Loing', 'Musée d’Orsay', 'File:Alfred_Sisley_-_Avenue_of_Poplars_near_Moret-sur-Loing_(1890,_Mus%C3%A9e_d%27Orsay,_Paris).jpg', 'domaine public'],
+    ['b2dabe67', 'T', 'La Machine de Marly', 'Statens Museum for Kunst', 'File:Alfred_Sisley_043.jpg', 'domaine public'],
   ] },
   vangogh: { nom: 'Van Gogh', proche: 'cezanne', vue: 'Des traits épais qui ondulent ou se suivent, des couleurs franches, des contours souvent marqués.', toiles: [
     ['a9ae3df5', 'A', 'La Nuit étoilée', 'Museum of Modern Art', 'File:Van_Gogh_-_Starry_Night_-_Google_Art_Project.jpg', 'domaine public'],
@@ -63,6 +83,11 @@ const PEINTRES = {
     ['a71858e7', 'T', 'Portrait de l’artiste', 'Musée d’Orsay', 'File:Vincent_van_Gogh_-_Self-Portrait_-_Google_Art_Project.jpg', 'domaine public'],
     ['17b17252', 'A', 'Amandier en fleurs', 'Musée Van-Gogh', 'File:Amandelbloesem_-_s0176V1962_-_Van_Gogh_Museum.jpg', 'domaine public'],
     ['06c0d710', 'T', 'La Moisson', 'Musée Van-Gogh', 'File:Vincent_van_Gogh_-_De_oogst_-_Google_Art_Project.jpg', 'domaine public'],
+    ['2b6550fe', 'T', 'L’Église d’Auvers-sur-Oise', 'Musée d’Orsay', 'File:Vincent_van_Gogh_-_The_Church_in_Auvers-sur-Oise,_View_from_the_Chevet_-_Google_Art_Project.jpg', 'domaine public'],
+    ['ed08db2f', 'T', 'La Maison jaune', 'Musée Van-Gogh', 'File:Vincent_van_Gogh_-_The_yellow_house_(%27The_street%27).jpg', 'domaine public'],
+    ['114d2311', 'T', 'Les Cyprès', 'Metropolitan Museum of Art', 'File:Cypresses_MET_DP130999.jpg', 'CC0'],
+    ['87c192fa', 'T', 'La Vigne rouge', 'Musée des Beaux-Arts Pouchkine', 'File:Vincent_van_Gogh_-_Red_Vineyard_at_Arles_(1888).jpg', 'domaine public'],
+    ['5a85d4a7', 'T', 'La Mousmé', 'National Gallery of Art', 'File:Vangogh_mousme.jpg', 'domaine public'],
   ] },
   cezanne: { nom: 'Cézanne', proche: 'vangogh', vue: 'Des petites facettes de couleur posées côte à côte, des formes solides et construites, des ocres, des verts et des bleus.', toiles: [
     ['584122cb', 'A', 'La Corbeille de pommes', 'Art Institute of Chicago', 'File:Paul_C%C3%A9zanne_-_The_Basket_of_Apples_-_1926.252_-_Art_Institute_of_Chicago.jpg', 'domaine public'],
@@ -75,6 +100,11 @@ const PEINTRES = {
     ['a6f90cc3', 'T', 'Pyramide de crânes', '', 'File:Paul_C%C3%A9zanne,_Pyramid_of_Skulls,_c._1901.jpg', 'domaine public'],
     ['b62f4f57', 'A', 'Portrait d’Ambroise Vollard', 'Musée des Beaux-Arts de la ville de Paris', 'File:Portrait_d%27Ambroise_Vollard,_par_Paul_C%C3%A9zanne,_FWN_531.jpg', 'domaine public'],
     ['446ba5e1', 'T', 'Mardi gras', 'Musée des Beaux-Arts Pouchkine', 'File:Mardi_gras,_par_Paul_C%C3%A9zanne,_Yorck.jpg', 'domaine public'],
+    ['956b7a32', 'T', 'Nature morte aux oignons', 'Musée d’Orsay', 'File:Paul_C%C3%A9zanne_-_Still_Life_with_Onions_-_Google_Art_Project.jpg', 'domaine public'],
+    ['3b4f15f0', 'T', 'La Femme à la cafetière', 'Musée d’Orsay', 'File:Paul_C%C3%A9zanne_-_Woman_with_a_Coffeepot_-_Google_Art_Project.jpg', 'domaine public'],
+    ['679640ad', 'T', 'Le Fumeur de pipe accoudé', 'Musée des Beaux-Arts Pouchkine', 'File:Cezanne_-_Pfeife_rauchender_Mann.jpg', 'domaine public'],
+    ['1dea899c', 'T', 'Forêt', 'Musée des beaux-arts du Canada', 'File:Paul_C%C3%A9zanne_-_For%C3%AAt_(1902-1904).jpg', 'domaine public'],
+    ['d126c617', 'T', 'La Montagne Sainte-Victoire vue de Bibémus', 'Musée d’Art de Baltimore', 'File:La_Montagne_Sainte-Victoire_vue_de_la_carri%C3%A8re_Bib%C3%A9mus,_par_Paul_C%C3%A9zanne.jpg', 'domaine public'],
   ] },
   turner: { nom: 'Turner', proche: 'friedrich', vue: 'La lumière noie les formes : brume, soleil et eau, des ors et des blancs, des contours flous.', toiles: [
     ['0b8e4b80', 'A', 'Pluie, Vapeur et Vitesse', 'National Gallery', 'File:J._M._W._Turner_-_Rain,_Steam_and_Speed_%E2%80%93_The_Great_Western_Railway.jpg', 'domaine public'],
@@ -87,6 +117,11 @@ const PEINTRES = {
     ['2a5d6400', 'T', 'Château de Dolbadarn', 'Bibliothèque nationale du pays de Galles', 'File:J.M.W._Turner_-_Dolbadarn_Castle_-_Study_for_Diploma_Picture.jpg', 'domaine public'],
     ['37ba2317', 'A', 'Dordrecht : le bateau de Rotterdam encalminé', 'Centre d’art britannique de Yale', 'File:Joseph_Mallord_William_Turner_-_Dort_or_Dordrecht-_The_Dort_Packet-Boat_from_Rotterdam_Becalmed_-_Google_Art_Project.jpg', 'domaine public'],
     ['76543b07', 'T', 'Rome Moderne – Campo Vaccino', 'Musée J. Paul Getty', 'File:Joseph_Mallord_William_Turner_(British_-_Modern_Rome-Campo_Vaccino_-_Google_Art_Project.jpg', 'domaine public'],
+    ['b6019def', 'T', 'Pêcheurs en mer', 'Tate', 'File:Joseph_Mallord_William_Turner_-_Fishermen_at_Sea_-_Google_Art_Project.jpg', 'domaine public'],
+    ['5a8041bb', 'T', 'La Jetée de Calais', 'National Gallery', 'File:Joseph_Mallord_William_Turner_024.jpg', 'domaine public'],
+    ['6fd1ea67', 'T', 'La Baleinière', 'Metropolitan Museum of Art', 'File:Whalers_MET_DP169567.jpg', 'CC0'],
+    ['2c2e3a6e', 'T', 'Hannibal traversant les Alpes', 'National Gallery', 'File:Joseph_Mallord_William_Turner_081.jpg', 'domaine public'],
+    ['9f633e7b', 'T', 'Canal de Chichester', 'National Gallery', 'File:Chichester_Canal_(1828).jpg', 'domaine public'],
   ] },
   friedrich: { nom: 'Friedrich', proche: 'turner', vue: 'Des silhouettes nettes devant un ciel lisse, souvent au crépuscule, une touche presque invisible.', toiles: [
     ['59e82682', 'A', 'Le Voyageur contemplant une mer de nuages', 'Kunsthalle de Hambourg', 'File:Friedrich,_Caspar_David_-_Wanderer_%C3%BCber_dem_Nebelmeer.jpg', 'domaine public'],
@@ -99,5 +134,10 @@ const PEINTRES = {
     ['a64522f6', 'T', 'Corbeaux sur un arbre', 'Département des peintures du musée du Louvre', 'File:Caspar_David_Friedrich_-_Rabenbaum_(ca._1822).jpg', 'domaine public'],
     ['dbc59a8a', 'A', 'Cabane sous la neige', 'Alte Nationalgalerie', 'File:Caspar_David_Friedrich_-_Verschneite_H%C3%BCtte_(1827).jpg', 'domaine public'],
     ['5f75741c', 'T', 'Cygnes dans les roseaux à la première aube', 'Musée de l’Ermitage', 'File:Caspar_David_Friedrich_-_Schw%C3%A4ne_im_Schilf_beim_ersten_Morgenrot.jpg', 'domaine public'],
+    ['ce3c423d', 'T', 'Le Moine au bord de la mer', 'Alte Nationalgalerie', 'File:Friedrich,_Caspar_David_-_M%C3%B6nch_am_Meer_-_Alte_Nationalgalerie_in_Berlin.jpg', 'domaine public'],
+    ['5a99c067', 'T', 'Le Watzmann', 'Alte Nationalgalerie', 'File:Caspar_David_Friedrich_-_The_Watzmann_(1824-25).jpg', 'domaine public'],
+    ['59105fef', 'T', 'Lever de lune sur la mer', 'Alte Nationalgalerie', 'File:Caspar_David_Friedrich_-_Mondaufgang_am_Meer_(1822).jpg', 'domaine public'],
+    ['2d9df0f0', 'T', 'Paysage de montagne avec arc-en-ciel', 'Musée Folkwang', 'File:Caspar_David_Friedrich_-_Gebirgslandschaft_mit_Regenbogen.jpg', 'domaine public'],
+    ['de959974', 'T', 'Les Âges de la vie', 'Musée des Beaux-Arts de Leipzig', 'File:Caspar_David_Friedrich_-_The_Stages_of_Life_(Die_Lebensstufen,_c._1834)_-_Museum_der_bildenden_K%C3%BCnste_Leipzig_-_AI-enlarged.jpg', 'domaine public'],
   ] },
 };

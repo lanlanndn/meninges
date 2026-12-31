@@ -90,10 +90,10 @@ async function peintre() {
   const poids = readdirSync(join(RACINE, 'tableaux')).reduce((t, f) => t + statSync(join(RACINE, 'tableaux', f)).size, 0), p = await simule(.85, 1);
   const d = await p.dire(() => Object.values(PEINTRES).flatMap(P => P.toiles.map(t => ({ id: t[0], role: t[1], titre: t[2], page: t[4], licence: t[5], nom: P.nom }))));
   const absents = d.filter(t => !existsSync(join(RACINE, 'tableaux', `${t.id}.webp`))), horsLigne = d.filter(t => !lire('sw.js').includes(`'tableaux/${t.id}.webp'`));
-  verif(d.length === 80 && new Set(d.map(t => t.id)).size === 80 && !absents.length && !horsLigne.length, 'L’œil du peintre : 80 images présentes et disponibles hors ligne', `${d.length} tableaux, ${absents.length} absentes, ${horsLigne.length} hors de sw.js`);
-  verif(poids <= 2.5e6 && readdirSync(join(RACINE, 'tableaux')).length === 80, 'les tableaux pèsent 2,5 Mo au plus', `${(poids / 1e6).toFixed(2)} Mo`);
+  verif(d.length === 120 && new Set(d.map(t => t.id)).size === 120 && !absents.length && !horsLigne.length, 'L’œil du peintre : 120 images présentes et disponibles hors ligne', `${d.length} tableaux, ${absents.length} absentes, ${horsLigne.length} hors de sw.js`);
+  verif(poids <= 4e6 && readdirSync(join(RACINE, 'tableaux')).length === 120, 'les tableaux pèsent 4 Mo au plus', `${(poids / 1e6).toFixed(2)} Mo`);
   const credits = await p.dire(() => { science(); const l = [...document.querySelectorAll('.credits li')].map(li => [li.textContent, li.querySelector('a').href]); accueil(); return l; });
-  verif(credits.length === 80 && d.every(t => credits.some(([x, u]) => u.endsWith(t.page) && x.includes(t.titre.replace(/ ([:;?!%»])/g, '\u00a0$1')) && x.includes(t.nom) && x.includes(t.licence))), 'chaque tableau est crédité : œuvre, peintre, source, licence', `${credits.length} lignes`);
+  verif(credits.length === 120 && d.every(t => credits.some(([x, u]) => u.endsWith(t.page) && x.includes(t.titre.replace(/ ([:;?!%»])/g, '\u00a0$1')) && x.includes(t.nom) && x.includes(t.licence))), 'chaque tableau est crédité : œuvre, peintre, source, licence', `${credits.length} lignes`);
   const r = await p.dire(async () => {
     const fautes = new Set(), idDe = img => img.getAttribute('src').slice(9, -5), toile = id => Object.entries(PEINTRES).flatMap(([k, P]) => P.toiles.map(t => ({ k, id: t[0], role: t[1] }))).find(t => t.id === id);
     const observer = Partie.prototype.observer, choix = Partie.prototype.choix; let lecon = [], test = [], montres = new Set();
@@ -115,7 +115,7 @@ async function peintre() {
     }
     /* Parties enchaînées : un tableau n'est « jamais vu » qu'une fois, puis la réserve s'épuise et la mesure le dit. */
     S = VIDE(); const vus = new Set(), bilans = [];
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 45; i++) {
       lecon = []; test = []; const hist = S.hist.length; await jouerPartie('peintre', 9);
       const neufs = test.filter(t => !vus.has(t.id)), h = S.hist[hist];
       const libres = ORDRE_PEINTRES.flatMap(k => PEINTRES[k].toiles.filter(t => t[1] === 'T' && !vus.has(t[0])).map(() => k));
@@ -123,7 +123,7 @@ async function peintre() {
       if (!neufs.length && h.m != null) fautes.add('un tableau déjà vu compté comme nouveau');
       if (neufs.length && h.m == null) fautes.add('mesure absente avec des tableaux nouveaux');
     }
-    if (vus.size !== 40) fautes.add(`réserve : ${vus.size} tableaux de test montrés sur 40`);
+    if (vus.size !== 80) fautes.add(`réserve : ${vus.size} tableaux de test montrés sur 80`);
     /* Une image manquante : la partie va au bout. */
     const I = window.Image; let k = 0; window.Image = function () { const i = new I(), d = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src'); if (k++ % 5 === 0) Object.defineProperty(i, 'src', { set: v => d.set.call(i, 'absent-' + k + '.webp'), get: () => d.get.call(i) }); return i; };
     S = VIDE(); lecon = []; test = []; const manque = await jouerPartie('peintre', 8);

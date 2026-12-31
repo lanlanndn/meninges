@@ -248,7 +248,7 @@ function science() {
       h('li', {}, 'Le bilan du mois mesure des exercices absents des jeux. C’est un repère personnel, pas un test validé : sans groupe de comparaison, il ne prouve rien à lui seul.'),
       h('li', {}, 'Les principales études sur la vitesse et le raisonnement portent sur des personnes de 65 ans et plus.'),
       h('li', {}, 'Méninges adapte ces exercices, ce ne sont pas les logiciels testés dans les études. Ce n’est pas un traitement médical.'))),
-    h('section', { class: 'ecartes' }, h('h2', {}, 'Les tableaux de L’œil du peintre'), h('details', { class: 'credits' }, h('summary', {}, 'Crédits des 80 tableaux'),
+    h('section', { class: 'ecartes' }, h('h2', {}, 'Les tableaux de L’œil du peintre'), h('details', { class: 'credits' }, h('summary', {}, 'Crédits des 120 tableaux'),
       h('p', {}, 'Reproductions de Wikimedia Commons, recadrées pour retirer cadres et signatures, puis réduites.'),
       h('ul', {}, Object.values(PEINTRES).flatMap(P => P.toiles.map(([, , titre, lieu, page, licence]) => h('li', {}, h('i', {}, titre), `, ${P.nom}${lieu ? `. ${lieu}` : ''}. `, h('a', { href: SOURCE_TABLEAUX + page, target: '_blank', rel: 'noopener' }, 'Wikimedia Commons'), `, ${licence}.`)))))),
     h('section', { class: 'ecartes' }, h('h2', {}, 'Les jeux retirés'), h('ul', {},
