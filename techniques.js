@@ -68,6 +68,7 @@ const TECH = {
   cas: { d: 'logique', nom: 'Supposer et contredire', geste: 'Bloqué ? Suppose qu’une case est vraie et déroule. Si un indice casse, l’inverse est prouvé.', ex: ['si Maud est en 1…', 'Paul n’a plus de place : Maud n’est pas en 1'], vie: 'vérifier une idée en cherchant ce qui la rendrait fausse.', ref: 'johnson' },
   compter: { d: 'logique', nom: 'Imaginer cent cas', geste: 'Transforme les pourcentages en nombres : imagine 100 ou 1 000 cas et compte-les, groupe par groupe.', ex: ['2 % de 1 000 mails', '20 mails'], vie: 'comprendre un résultat de test ou un sondage.', ref: 'sedlmeier' },
   parmi: { d: 'logique', nom: 'Compter les fausses alertes', geste: 'Garde seulement les cas où l’alarme sonne. Additionne les vraies et les fausses alertes, puis regarde la part des vraies.', ex: ['8 vraies, 24 fausses', '8 sur 32'], vie: 'ne pas paniquer à la première alarme.', ref: 'mcdowell' },
+  raison: { d: 'logique', nom: 'Chercher la raison', geste: 'Mets le ton de côté. Demande-toi ce qui est affirmé et quelle raison on te donne ; si la raison manque, regarde ce qui la remplace.', ex: ['Achète, ou la mascotte pleure', 'de la pitié, aucune raison'], vie: 'juger une annonce avant d’y répondre.', note: 'Geste de bon sens, pas testé tel quel par une étude.' },
 };
 /* Pour chaque jeu, les techniques et le niveau où elles deviennent utiles. */
 const TECH_JEU = {
@@ -79,7 +80,7 @@ const TECH_JEU = {
   memo: [['regrouper', 1], ['histoire', 1], ['detail', 1], ['quand', 1], ['image', 2], ['initiales', 3], ['lieux', 4], ['formes', 5], ['idees', 6], ['crochets', 7], ['pourquoi', 8], ['consonnes', 9]],
   sprint: [['dizaine', 1], ['decaler', 1], ['decouper', 3], ['inverse', 3], ['dix', 6]], jongleur: [['initiales', 1], ['terminaison', 2]],
   suite: [['ecarts', 1], ['rangs', 1], ['une', 1], ['facteur', 2], ['croise', 4], ['famille', 4]],
-  matrice: [['une', 1], ['predire', 2], ['eliminer', 5]], pliage: [['une', 1], ['predire', 2], ['eliminer', 5]], voisins: [['ancre', 1], ['cas', 3]], regle: [['lesdeux', 1]], rappel: [['histoire', 1], ['reciter', 2]],
+  matrice: [['une', 1], ['predire', 2], ['eliminer', 5]], pliage: [['une', 1], ['predire', 2], ['eliminer', 5]], voisins: [['ancre', 1], ['cas', 3]], regle: [['lesdeux', 1]], baratin: [['raison', 1]], rappel: [['histoire', 1], ['reciter', 2]],
 };
 const ACQUISE = 3;
 const suivi = t => (S.tech ||= {})[t] ||= { n: 0, ok: 0 };

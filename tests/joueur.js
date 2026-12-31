@@ -18,7 +18,8 @@ window.simuler = (acc, lent) => {
     if (l > 0 || (innerWidth > 1000 && hh > 0)) DEBORDE.add(`${window.JEU || 'séance'} : ${l > 0 ? `largeur +${l}` : `hauteur +${hh}`} px (« ${document.querySelector('.consigne')?.textContent} »)`);
   };
   /* Les limites de temps longues ne tombent jamais ; les autres minuteurs sont immédiats. */
-  P.minuteur = function (ms, f) { let vif = true; if (ms < 30000) { V += ms; st(() => vif && this.vivante && f(), 0); } return () => { vif = false; }; };
+  P.minuteur = function (ms, f) { let vif = true; /* La limite de réponse du Baratin ne tombe pas non plus : le joueur simulé répond avant. */
+    if (ms < 30000 && !(this.zone.querySelector('.message-baratin') && !this.zone.querySelector('.corrige-baratin'))) { V += ms; st(() => vif && this.vivante && f(), 0); } return () => { vif = false; }; };
   P.eclair = P.attendre;
   const attendre = P.attendre;
   P.attendre = function (ms) { if (ms > 1000 && typeof this.solution === 'boolean' && this.zone.querySelector('.ecran-deja') && this.solution === ok()) this.zone.querySelector('.btn').click(); return attendre.call(this, ms); };
@@ -28,7 +29,7 @@ window.simuler = (acc, lent) => {
   P.continuer = function (t = 'Continuer') { const b = h('button', { class: 'btn' }, t); this.zone.append(b); mesurer(); b.remove(); plus(4); return Promise.resolve(); };
   const choix = P.choix;
   P.choix = function (o, b, r, c) {
-    const q = this.consigneEl.textContent; plus(/grille/.test(q) ? 16 : /ensuite/.test(q) ? 12 : /feuille|figure/.test(q) ? 14 : /chance/.test(q) ? 16 : /juste/.test(q) ? 3.5 : /plus simple/.test(q) ? 9 : 4);
+    const q = this.consigneEl.textContent; plus(/procédé/.test(q) ? 13 : /grille/.test(q) ? 16 : /ensuite/.test(q) ? 12 : /feuille|figure/.test(q) ? 14 : /chance/.test(q) ? 16 : /juste/.test(q) ? 3.5 : /plus simple/.test(q) ? 9 : 4);
     if (!o.includes(b)) throw new Error('bonne réponse absente : ' + q); if (new Set(o.map(x => JSON.stringify(x))).size < o.length) throw new Error('choix en double : ' + q);
     const pr = choix.call(this, o, b, r, c), i = ok() ? o.indexOf(b) : Math.floor(Math.random() * o.length), t = this.touches; st(() => { mesurer(); t({ key: String(i + 1), preventDefault() {} }); }, 0); return pr;
   };

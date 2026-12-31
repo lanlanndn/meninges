@@ -1,6 +1,6 @@
 /* Réseau d'abord, pour toujours avoir la dernière version ; copie locale si la connexion manque. */
 const CACHE = 'meninges-1';
-const FICHIERS = ['./', 'index.html', 'style.css', 'moteur.js', 'jeux.js', 'techniques.js', 'atelier.js', 'progres.js',
+const FICHIERS = ['./', 'index.html', 'style.css', 'moteur.js', 'baratin.js', 'jeux.js', 'techniques.js', 'atelier.js', 'progres.js',
   'bilan.js', 'ecrans.js', 'installer.js', 'titre.woff2', 'texte.woff2', 'manifest.webmanifest', 'icone-192.png', 'icone-512.png'];
 
 self.addEventListener('install', e => {

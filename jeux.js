@@ -917,6 +917,89 @@ async function jeuChances(p, n) {
   return { score: moyenne(scores), detail: `Situations bien jugées : ${scores.filter(s => s >= 50).length} ${surTotal(scores, T)}`, durci: ry.durci(), tech: plusFrequent(rates) };
 }
 
+/* Le baratin : un court message, « Honnête » ou un procédé de manipulation. Textes dans baratin.js.
+   Par niveau : procédés qui peuvent se cacher, puis nombre de messages de difficulté 1, 2 et 3 (de 6 à 8 en tout). */
+const PLAN_BARATIN = [, [2, 6, 0, 0], [3, 6, 0, 0], [3, 4, 2, 0], [4, 4, 2, 0], [4, 3, 4, 0], [5, 2, 5, 0], [5, 1, 5, 1], [6, 1, 4, 2],
+  [6, 0, 5, 2], [6, 0, 4, 3], [6, 0, 4, 4], [6, 0, 3, 5], [6, 0, 2, 6], [6, 0, 1, 7], [6, 0, 0, 8]];
+/* Temps pour répondre (plus long pour un long message), pour lire la correction, et au-delà duquel on ne commence plus. */
+const tempsBaratin = texte => 10000 + 200 * texte.split(' ').length, TEMPS_CORRIGE = 7000, BUDGET_BARATIN = 120000;
+/* Repère d'un message dans la sauvegarde : un texte réécrit compte comme neuf. */
+const cleMessage = t => { let x = 0; for (const c of t) x = (x * 31 + c.charCodeAt(0)) | 0; return (x >>> 0).toString(36); };
+function messagesBaratin() {
+  return [...Object.entries(BARATIN_TROMPEURS).flatMap(([proc, l]) => l.map(([d, g, texte, passage, pourquoi]) => ({ proc, d, g, texte, passage, pourquoi }))),
+    ...BARATIN_HONNETES.map(([d, g, texte, pourquoi]) => ({ proc: 'honnete', d, g, texte, pourquoi }))].map(m => ({ ...m, id: cleMessage(m.texte) }));
+}
+/* La partie : un nombre d'honnêtes jamais annoncé, autour de la moitié, et au moins deux de chaque sorte dans les six
+   premiers messages. Un message vu ne revient que lorsque tous ceux de son niveau et de sa sorte sont passés. */
+function tirageBaratin(p, niv) {
+  const [nb, ...parD] = PLAN_BARATIN[niv], T = parD[0] + parD[1] + parD[2], procs = Object.keys(PROCEDES).slice(0, nb), tous = messagesBaratin();
+  const nH = rnd(Math.floor(T / 2) - 1, Math.ceil(T / 2) + 1);
+  let sortes; do sortes = melange(Array.from({ length: T }, (_, i) => i < nH)); while (sortes.slice(0, 6).filter(x => x).length < 2 || sortes.slice(0, 6).filter(x => !x).length < 2);
+  const ds = melange(parD.flatMap((n, i) => Array(n).fill(i + 1))), tour = melange(procs); let k = 0;
+  return sortes.map((honnete, i) => {
+    const vise = honnete ? 'honnete' : tour[k++ % tour.length], d = ds[i];
+    const niveauEntier = tous.filter(m => (honnete ? m.proc === 'honnete' : procs.includes(m.proc)) && parD[m.d - 1]);
+    const ici = m => !p.vus?.has(m.id);
+    let libres = niveauEntier.filter(m => !S.baratin?.includes(m.id) && ici(m));
+    if (!libres.length) { const ids = new Set(niveauEntier.map(m => m.id)); S.baratin = (S.baratin || []).filter(id => !ids.has(id)); libres = niveauEntier.filter(ici); }
+    const choix = [libres.filter(m => m.proc === vise && m.d === d), libres.filter(m => m.d === d), libres].find(l => l.length);
+    return p.inedit(() => pioche(choix), x => [x.id]);
+  });
+}
+/* « Honnête » et trois procédés, tirés de la même façon que le message le soit ou non : les choix ne disent rien. */
+function reponsesBaratin(proc, niv) {
+  const liste = Object.keys(PROCEDES).slice(0, Math.max(3, PLAN_BARATIN[niv][0]));
+  const trois = proc === 'honnete' ? tirer(liste, 3) : [proc, ...tirer(liste.filter(x => x !== proc), 2)];
+  return ['honnete', ...liste.filter(x => trois.includes(x))];
+}
+/* On part de 100 : 75 points en jeu pour la part des honnêtes soupçonnés, 75 pour la part du baratin cru, 20 pour la
+   part mal nommée. Tout croire et tout soupçonner coûtent ainsi autant. */
+function noteBaratin(joues) {
+  const part = (l, f) => l.length ? l.filter(f).length / l.length : 0, h = joues.filter(x => x.proc === 'honnete'), t = joues.filter(x => x.proc !== 'honnete');
+  return Math.max(0, Math.round(100 - 75 * (part(h, x => x.r !== 'honnete') + part(t, x => x.r === 'honnete' || x.r == null)) - 20 * part(t, x => x.r && x.r !== 'honnete' && x.r !== x.proc)));
+}
+async function jeuBaratin(p, n) {
+  const [nb] = PLAN_BARATIN[n];
+  if (n <= 6) {
+    const procs = Object.entries(PROCEDES).slice(0, nb);
+    p.consigne(n === 1 ? 'Deux procédés à repérer' : 'Les procédés qui peuvent se cacher ici');
+    vider(p.zone, h('dl', { class: 'procedes' }, procs.map(([, x]) => h('div', {}, h('dt', {}, x.nom), h('dd', {}, x.def)))),
+      h('p', { class: 'info' }, 'Un message honnête peut être ému, fâché ou enthousiaste.'));
+    await p.continuer('Voir les messages');
+  }
+  const liste = tirageBaratin(p, n), T = liste.length, joues = [], debut = horloge(); p.manches(T);
+  for (let m = 0; m < T && (m < 6 || tempsJoue(p, debut) < BUDGET_BARATIN); m++) {
+    const x = liste[m], options = reponsesBaratin(x.proc, n), temps = tempsBaratin(x.texte);
+    const nom = o => o === 'honnete' ? 'Honnête' : PROCEDES[o].nom;
+    const texte = h('p', { class: 'texte-baratin' }, x.texte);
+    (S.baratin ||= []).push(x.id); sauver();
+    p.consigne('Honnête, ou quel procédé ?');
+    vider(p.zone, h('figure', { class: 'message-baratin' }, h('figcaption', {}, GENRES[x.g]), texte));
+    let arreter; p.jauger(temps);
+    const fini = new Promise(r => { arreter = p.minuteur(temps, () => r(null)); });
+    p.solution = x.proc;
+    const att = p.choix(options, x.proc, o => [h('span', {}, nom(o)), n <= 3 && h('small', {}, o === 'honnete' ? 'rien de tout ça' : PROCEDES[o].court)], 'baratin');
+    const r = await Promise.race([att, fini]), ok = r === x.proc;
+    arreter(); p.touches = null; p.jaugeEl.className = 'jauge';
+    const boite = p.zone.querySelector('.choixs'); if (r == null) { boite.classList.add('fait'); boite.querySelectorAll('button').forEach((b, i) => { b.disabled = true; if (options[i] === x.proc) b.classList.add('ok'); }); }
+    joues.push({ proc: x.proc, r });
+    p.manche(ok ? 100 : x.proc !== 'honnete' && r && r !== 'honnete' ? 50 : 0);
+    if (x.passage) { const i = x.texte.indexOf(x.passage); vider(texte, x.texte.slice(0, i), h('mark', {}, x.passage), x.texte.slice(i + x.passage.length)); }
+    ok ? son.bon() : son.faux();
+    const titre = `${r == null ? 'Temps écoulé. ' : ok ? 'Exact. ' : ''}${x.proc === 'honnete' ? 'Message honnête' : nom(x.proc)}.`;
+    p.zone.append(h('div', { class: 'corrige-baratin' }, h('p', { class: 'verdict ' + (ok ? 'ok' : 'non') }, titre), h('p', {}, x.pourquoi)));
+    annonce(`${titre} ${x.pourquoi}`);
+    /* La correction passe seule au bout d'un moment, pour tenir dans le temps annoncé. */
+    await p.joueur(suite => {
+      let clos = false; const fin = () => { if (clos) return; clos = true; stop(); p.jaugeEl.className = 'jauge'; suite(); };
+      p.jauger(TEMPS_CORRIGE); const stop = p.minuteur(TEMPS_CORRIGE, fin);
+      const b = h('button', { class: 'btn', onclick: fin }, 'Continuer'); p.zone.append(b); b.focus({ preventScroll: true });
+    });
+  }
+  const justes = joues.filter(x => x.r === x.proc).length;
+  return { score: noteBaratin(joues), detail: `Messages bien jugés : ${justes} ${surTotal(joues, T)}`, tech: justes < joues.length ? 'raison' : undefined };
+}
+
 /* Le pliage : deux sortes de manches en alternance, une feuille pliée puis percée, et une figure tournée.
    La feuille va de 0 à 8. Les trous sont calculés par symétrie, jamais écrits à la main. */
 const AXES = { v: [1, 0], h: [0, 1], d: [1, -1], a: [1, 1] };
@@ -1308,20 +1391,21 @@ const JEUX = {
   pliage: { nom: 'Le pliage', d: 'logique', f: 'triangle', c: C.cyan, regle: 'Une feuille est pliée puis percée, ou une figure est tournée : retrouve le bon résultat parmi quatre. De 3 à 5 manches, selon ton rythme.', points: '30 secondes par manche.', jouer: jeuPliage },
   voisins: { nom: 'Les voisins', d: 'logique', f: 'coeur', c: C.rouge, regle: 'Lis les indices et trouve qui habite dans quelle maison. Touche un indice pour le barrer.', jouer: jeuVoisins },
   chances: { nom: 'Les chances', d: 'logique', f: 'lune', c: C.orange, regle: 'Une alarme sonne : faut-il y croire ? Compte les cas pour trouver la vraie chance. De 2 à 4 situations, selon ton rythme.', points: 'Bonne réponse : 100 points, moins 15 par nombre mal compté. Sinon, 30 au plus.', jouer: jeuChances },
+  baratin: { nom: 'Le baratin', d: 'logique', f: 'triangle', c: C.rose, regle: 'Ce message est-il honnête ? Sinon, quel procédé essaie de t’avoir ? De 6 à 8 messages.', points: 'Soupçonner les honnêtes ou croire le baratin : jusqu’à 75 points de moins chacun. Mal le nommer : jusqu’à 20.', jouer: jeuBaratin },
   regle: { nom: 'La règle secrète', d: 'logique', f: 'fleur', c: C.jaune, regle: 'Une règle cachée range les suites de 3 nombres en Dax ou Med. Teste des suites, puis range-en 6 nouvelles.', points: n => `Par règle : ${PLAN_REGLE[n][2]} essais en ${TEMPS_CHERCHER / 1000} s, puis ${TEMPS_CLASSER / 1000} s pour ranger. ${BAREME_REGLE}`, jouer: jeuRegle },
 };
 const parDomaine = d => Object.keys(JEUX).filter(k => JEUX[k].d === d);
 
 /* Programme du jour, fixe pour une date : l'atelier du jour d'abord, puis deux jeux.
    L'atelier alterne mémoire et calcul ; l'autre domaine fournit alors un jeu, et la logique le dernier.
-   Les jeux de logique reviennent en sept jours au plus, ceux de vitesse et de calcul en six, ceux de mémoire en douze. */
-/* L'ordre des six jeux de logique, bloc de six jours après bloc. D'un bloc au suivant, un jeu avance ou recule d'un jour
-   au plus : il revient en 5 à 7 jours, et les autres jeux ne tombent pas toujours avec le même. Les voisins, longs, ne tombent
-   jamais avec Le jongleur ni Le chemin : la séance d'un joueur lent dépassait dix minutes. */
-const ORDRE_LOGIQUE = ['135402', '153042', '513024', '531204', '351240', '315420'];
+   Les jeux de logique reviennent en huit jours au plus, ceux de vitesse et de calcul en six, ceux de mémoire en douze. */
+/* L'ordre des sept jeux de logique, semaine après semaine, sur douze semaines. D'une semaine à la suivante, un jeu avance
+   ou recule d'un jour au plus : il revient en 6 à 8 jours, et les autres jeux ne tombent pas toujours avec le même.
+   Les voisins, longs, ne tombent jamais avec Le jongleur ni Le chemin : la séance d'un joueur lent dépassait dix minutes. */
+const ORDRE_LOGIQUE = ['3025164', '0325146', '3052146', '3025164', '3025146', '0325164', '0231564', '0231546', '0235146', '0325146', '0325164', '3052614'];
 function programme(cle) {
-  const j = numeroJour(cle), M = ['carnet', 'chemin', 'visages', 'chiffres', 'palais', 'deja'], V = ['coup', 'sprint', 'jongleur'], L = ['suite', 'chances', 'voisins', 'matrice', 'pliage', 'regle'];
-  const k = Math.floor(j / 2), t = j + 4, l = L[ORDRE_LOGIQUE[Math.floor(t / 6) % ORDRE_LOGIQUE.length][t % 6]];
+  const j = numeroJour(cle), M = ['carnet', 'chemin', 'visages', 'chiffres', 'palais', 'deja'], V = ['coup', 'sprint', 'jongleur'], L = ['suite', 'chances', 'voisins', 'matrice', 'pliage', 'regle', 'baratin'];
+  const k = Math.floor(j / 2), l = L[ORDRE_LOGIQUE[Math.floor(j / 7) % ORDRE_LOGIQUE.length][j % 7]];
   return j % 2 ? ['atelier', M[k % 6], l] : ['memo', V[k % 3], l];
 }
 
@@ -1338,6 +1422,7 @@ const REF = {
   sedlmeier: ['Sedlmeier et Gigerenzer, 2001', '10.1037/0096-3445.130.3.380'], mcdowell: ['McDowell et Jacobs, 2017', '10.1037/bul0000126'],
   uttal: ['Uttal et al., 2013', '10.1037/a0028446'], wright: ['Wright et al., 2008', '10.3758/pbr.15.4.763'],
   gale: ['Gale et Ball, 2006', '10.1080/02724980543000051'], tweney: ['Tweney et al., 1980', '10.1080/00335558008248237'], morewedge: ['Morewedge et al., 2015', '10.1177/2372732215600886'],
+  roozenbeek: ['Roozenbeek et al., 2022', '10.1126/sciadv.abo6254'], simchon: ['Simchon et al., 2025', '10.1016/j.copsyc.2025.102194'], modirrousta: ['Modirrousta-Galian et Higham, 2023', '10.1037/xge0001395'],
   woods: ['Woods et al., 2011', '10.1080/13803395.2010.493149'], wilson: ['Wilson et al., 2019', '10.1038/s41467-019-12552-4'],
 };
 /* nom : la méthode, telle que les chercheurs l'appellent. court : affiché avant de jouer. texte : page Science. */
@@ -1356,6 +1441,7 @@ const SCIENCE = {
   visages: { n: 2, nom: 'Association visage et prénom', court: 'Retrouver un prénom de mémoire, à intervalles espacés, réduit l’oubli.', texte: 'Associer un visage et un prénom sert de test clinique de la mémoire. Espacer les moments où l’on s’oblige à retrouver le prénom réduit l’oubli.', refs: ['maddox'] },
   matrice: { n: 1, nom: 'Raisonnement relationnel', court: 'Ce raisonnement progresse avec l’entraînement, surtout chez les jeunes adultes : étude sur 633 personnes.', texte: 'S’entraîner au raisonnement relationnel fait progresser les adultes sur ce type d’exercice. Une seule étude retenue, sur 633 personnes de 11 à 33 ans.', refs: ['knoll'] },
   voisins: { n: 1, nom: 'Raisonnement déductif', court: 'S’exercer à des problèmes de plus en plus difficiles améliore la déduction : étude sur 301 personnes.', texte: 'Pratiquer des problèmes de déduction de difficulté croissante améliore la déduction. Une seule étude, sur 301 personnes.', refs: ['cortes'] },
+  baratin: { n: 2, nom: 'Reconnaître les procédés de manipulation', court: 'Montrer les ficelles aide à les reconnaître. Les chercheurs ne sont pas d’accord sur tout, et ce jeu précis n’a pas été testé.', texte: 'Dans sept études, de courtes vidéos expliquant ces procédés (sauf la généralisation abusive) ont aidé à les reconnaître. Une analyse de 33 expériences trouve qu’après ce genre de préparation, on trie mieux le fiable et le douteux, sans devenir plus méfiant envers tout. Mais une réanalyse de cinq études conclut que deux de ces jeux rendaient surtout plus méfiant envers tout, le vrai comme le faux. Limite : les chercheurs ne sont pas d’accord, et ce jeu précis n’a pas été testé.', refs: ['roozenbeek', 'simchon', 'modirrousta'] },
   regle: { n: 1, nom: 'Chercher deux règles à la fois', court: 'Dans une étude, environ 20 % de réussite avec une règle à trouver, plus de 60 % avec deux : Dax et Med.', texte: 'Pour trouver une règle cachée, environ 20 % des personnes réussissaient quand on leur en demandait une, et plus de 60 % quand on leur demandait deux règles complémentaires. Dans une autre étude, inciter seulement à se contredire n’a pas suffi ; chercher deux règles, si. Un autre jeu, avec des corrections, a réduit des biais de jugement pendant au moins deux mois. Limite : les deux premières études testent une consigne, pas un entraînement, et la troisième un jeu différent.', refs: ['gale', 'tweney', 'morewedge'] },
   chemin: { n: 1, nom: 'Blocs de Corsi', court: 'Un test clinique de la mémoire visuelle, transformé en jeu.', texte: 'Reprend un test utilisé en clinique, les blocs de Corsi. Il mesure bien la mémoire visuelle, mais s’y entraîner améliore surtout ce type d’exercice.', refs: ['kessels', 'melby'] },
   chiffres: { n: 1, nom: 'Empan de chiffres', court: 'Un test classique de la mémoire immédiate, avec une longueur qui s’adapte à toi.', texte: 'Reprend l’empan de chiffres, un test classique de mémoire immédiate. S’y entraîner améliore surtout ce type d’exercice.', refs: ['woods', 'melby'] },

@@ -247,6 +247,13 @@ a{color:inherit;font-weight:650;text-underline-offset:.2em}
   .suite{gap:.35rem}.suite .gom{width:2.5rem}.suite.nb span{min-width:3rem;padding:.3rem}
   .rue{gap:.3rem}.mur{padding:.25rem}.logis{font-size:.78rem}.message ul{column-gap:1.2rem}
 }
+/* Le baratin */
+.message-baratin{width:100%;max-width:38rem;background:var(--doux);border-radius:1.2rem;padding:.8rem 1.3rem 1rem}.message-baratin figcaption{font-weight:750;font-size:.95rem;color:#4b4e70}
+.texte-baratin{font-size:1.25rem;line-height:1.45;font-weight:600;text-wrap:pretty}.texte-baratin mark{background:var(--jaune);color:var(--encre);border-radius:.25rem;box-decoration-break:clone;-webkit-box-decoration-break:clone;padding:0 .15em}
+.choixs.baratin .choix{display:grid;align-content:center;gap:.1rem;min-height:3.4rem;line-height:1.2}.baratin .choix small{font-weight:600;font-size:.85rem}
+.corrige-baratin{display:grid;gap:.2rem;justify-items:center;text-align:center;max-width:44rem;text-wrap:pretty}
+.procedes{display:grid;gap:.6rem;width:100%;max-width:38rem}.procedes div{background:var(--doux);border-radius:1rem;padding:.5rem 1rem}.procedes dt{font-weight:800}
+@media (max-width:560px){.message-baratin{padding:.5rem .8rem .7rem}.texte-baratin{font-size:1.05rem;line-height:1.4}.choixs.baratin{gap:.45rem;grid-template-columns:1fr 1fr}.choixs.baratin .choix{font-size:1rem;min-height:3rem;padding:.3rem .4rem}.baratin .choix small{font-size:.75rem}.corrige-baratin{font-size:.98rem;line-height:1.35}.procedes{gap:.35rem}.procedes div{padding:.35rem .8rem;font-size:.98rem;line-height:1.3}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}.colle{animation:none;transform:rotate(-5deg)}}
 
 /* techniques */

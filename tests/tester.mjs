@@ -380,7 +380,7 @@ async function pliage() {
   verif(lent <= 150, 'Le pliage : deux minutes et demie au plus, à 30 secondes par manche', `${lent} s`);
 
   const g = await p.dire(() => {
-    const L = ['suite', 'chances', 'voisins', 'matrice', 'pliage', 'regle'], der = {}; let pire = 0; const nb = {};
+    const L = ['suite', 'chances', 'voisins', 'matrice', 'pliage', 'regle', 'baratin'], der = {}; let pire = 0; const nb = {};
     for (let i = 0; i < 400; i++) { const c = decale('2027-01-01', i), l = programme(c)[2]; nb[l] = (nb[l] || 0) + 1; if (l in der) pire = Math.max(pire, i - der[l]); der[l] = i; }
     /* Une séance ouverte avant la mise à jour garde ses jeux. */
     /* Sur un an : avec combien de jeux de logique chaque autre jeu tombe-t-il ? */
@@ -389,7 +389,7 @@ async function pliage() {
     const c = cleJour(), avant = ['memo', 'sprint', 'matrice']; S.jours[c] = { etape: 0, scores: {}, fini: false, prog: [...avant], atelier: 'histoire' }; const a = String(jourCourant()[1].prog); S.jours[c].etape = 2; S.jours[c].scores = { memo: 80 }; const b = String(jourCourant()[1].prog); delete S.jours[c];
     return { pire, moins, longues, jeux: L.filter(x => nb[x]).length, garde: a === String(avant) && b === String(avant) };
   });
-  verif(g.jeux === 6 && g.pire <= 7, 'programme : les six jeux de logique reviennent en sept jours au plus', `${g.jeux} jeux, au pire ${g.pire} j`); verif(g.moins >= 3, 'programme : chaque autre jeu tombe avec au moins trois jeux de logique', `${g.moins} au moins`); verif(!g.longues.length, 'programme : Les voisins jamais avec Le jongleur ni Le chemin', g.longues.join()); verif(g.garde, 'une séance déjà commencée ne change pas');
+  verif(g.jeux === 7 && g.pire <= 8, 'programme : les sept jeux de logique reviennent en huit jours au plus', `${g.jeux} jeux, au pire ${g.pire} j`); verif(g.moins >= 3, 'programme : chaque autre jeu tombe avec au moins trois jeux de logique', `${g.moins} au moins`); verif(!g.longues.length, 'programme : Les voisins jamais avec Le jongleur ni Le chemin', g.longues.join()); verif(g.garde, 'une séance déjà commencée ne change pas');
 
   /* Temps écoulé, mouvement réduit et pause : vrais minuteurs, accélérés vingt fois. */
   await p.cmd('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
@@ -472,8 +472,67 @@ async function regleSecrete() {
   const pire = await p.dire(() => (DEUXIEME_REGLE + TEMPS_CHERCHER + TEMPS_CLASSER) / 1000);
   verif(pire <= 180, 'La règle secrète : 3 minutes chronométrées au plus', `${pire} s, sans compter la règle à écrire ni les corrections à lire`);
 }
+/* ---------- 12. Le baratin ---------- */
+async function baratin() {
+  const p = await ouvrir(), c = await p.dire(() => {
+    const M = messagesBaratin(), H = M.filter(m => m.proc === 'honnete'), T = M.filter(m => m.proc !== 'honnete'), mots = m => m.texte.split(/\s+/).filter(x => /[\p{L}\p{N}]/u.test(x)).length;
+    const moy = (l, f) => l.reduce((s, x) => s + f(x), 0) / l.length, part = c => [moy(H, m => +m.texte.includes(c)), moy(T, m => +m.texte.includes(c))].map(x => Math.round(x * 100));
+    /* Ce que chaque niveau peut tirer : assez d'honnêtes et de trompeurs pour une partie entière, à chaque procédé. */
+    const niveaux = PLAN_BARATIN.slice(1).map(([nb, ...d]) => { const procs = Object.keys(PROCEDES).slice(0, nb), ici = m => d[m.d - 1]; return { T: d[0] + d[1] + d[2], h: H.filter(ici).length, t: T.filter(m => ici(m) && procs.includes(m.proc)).length, vides: procs.filter(x => !T.some(m => m.proc === x && ici(m))).length }; });
+    return { h: H.length, t: T.length, procs: Object.keys(PROCEDES).map(x => T.filter(m => m.proc === x).length), niveaux, plans: new Set(PLAN_BARATIN.slice(1).map(String)).size,
+      doubles: M.length - new Set(M.map(m => m.texte)).size + M.length - new Set(M.map(m => m.id)).size,
+      longueurs: [Math.min(...M.map(mots)), Math.max(...M.map(mots)), moy(H, mots), moy(T, mots), moy(H, m => m.texte.length), moy(T, m => m.texte.length)], excl: part('!'), inter: part('?'),
+      absents: T.filter(m => !m.passage || !m.texte.includes(m.passage)).length, sans: M.filter(m => !m.pourquoi || !GENRES[m.g]).length,
+      pire: (BUDGET_BARATIN + Math.max(...M.map(m => tempsBaratin(m.texte))) + TEMPS_CORRIGE) / 1000 };
+  });
+  verif(c.h >= 60 && c.t >= 60 && c.procs.every(n => n >= 10) && !c.doubles && !c.sans, 'Le baratin : 60 honnêtes, 60 trompeurs, dix par procédé, sans doublon', `${c.h} honnêtes, ${c.t} trompeurs (${c.procs.join(', ')}), ${c.doubles} doublons`);
+  verif(c.plans === 15 && c.niveaux.every(x => x.h >= x.T && x.t >= Math.ceil(x.T / 2) + 1 && !x.vides && x.T >= 6 && x.T <= 8), 'Le baratin : 15 niveaux différents, chacun assez fourni', c.niveaux.map((x, i) => `${i + 1}:${x.h}/${x.t}`).join(' '));
+  const [mini, maxi, mh, mt, ch, ct] = c.longueurs;
+  verif(mini >= 15 && maxi <= 45 && Math.abs(mh - mt) <= 2 && Math.abs(ch - ct) <= 10 && Math.abs(c.excl[0] - c.excl[1]) <= 10 && Math.abs(c.inter[0] - c.inter[1]) <= 8, 'Le baratin : longueur et ponctuation ne trahissent pas la réponse', `${mini} à ${maxi} mots, moyennes ${mh.toFixed(1)} et ${mt.toFixed(1)}, « ! » ${c.excl.join(' et ')} %, « ? » ${c.inter.join(' et ')} %`);
+  verif(!c.absents, 'Le baratin : chaque passage surligné est dans son message', `${c.absents} absents`);
+  verif(c.pire <= 150, 'Le baratin : deux minutes et demie au plus', `${c.pire} s au pire`);
+
+  const s = await p.dire(() => {
+    const out = { toujours: 0, jamais: 0, parfait: 100, choix: {}, fautes: 0, redites: 0 }, procs = Object.keys(PROCEDES);
+    for (let n = 1; n <= 15; n++) for (let i = 0; i < 300; i++) {
+      S.baratin = []; const l = tirageBaratin({ inedit: Partie.prototype.inedit }, n), h = l.filter(m => m.proc === 'honnete').length;
+      for (const debut of [l, l.slice(0, 6)]) { const k = debut.filter(m => m.proc === 'honnete').length; if (k < 2 || debut.length - k < 2) out.fautes++; }
+      if (new Set(l.map(m => m.id)).size !== l.length || h < 2) out.fautes++;
+      for (const x of [l, l.slice(0, 6)]) {
+        const note = f => noteBaratin(x.map(m => ({ proc: m.proc, r: f(m) })));
+        out.toujours = Math.max(out.toujours, note(() => 'honnete')); out.jamais = Math.max(out.jamais, note(m => pioche(reponsesBaratin(m.proc, n).slice(1))), note(m => m.proc === 'honnete' ? procs[0] : m.proc)); out.parfait = Math.min(out.parfait, note(m => m.proc));
+      }
+      for (const m of l) { const o = reponsesBaratin(m.proc, n); if (o.length !== 4 || o[0] !== 'honnete' || !o.includes(m.proc) || new Set(o).size !== 4) out.fautes++; }
+    }
+    /* Devinable à partir des seuls choix ? Part des bonnes réponses parmi les procédés proposés, selon que le message l'est ou non. */
+    for (const proc of ['honnete', 'attaque']) { const k = {}; for (let i = 0; i < 6000; i++) { const o = reponsesBaratin(proc === 'honnete' ? proc : pioche(procs), 15); for (const x of o.slice(1)) k[x] = (k[x] || 0) + 1; } out.choix[proc] = Object.values(k).map(v => Math.round(v / 60)); }
+    /* Partie après partie au même niveau, rien ne revient avant que la sorte soit épuisée ; ancienne sauvegarde sans le champ. */
+    for (const n of [1, 8, 15]) {
+      delete S.baratin; const [nb, ...d] = PLAN_BARATIN[n], tous = messagesBaratin().filter(m => d[m.d - 1] && (m.proc === 'honnete' || procs.slice(0, nb).includes(m.proc))), vus = { true: new Set(), false: new Set() };
+      for (let i = 0; i < 40; i++) for (const m of tirageBaratin({ inedit: Partie.prototype.inedit }, n)) {
+        const h = m.proc === 'honnete', total = tous.filter(x => (x.proc === 'honnete') === h).length;
+        if (vus[h].has(m.id)) { if (vus[h].size < total - 5) out.redites++; vus[h].clear(); }
+        vus[h].add(m.id); (S.baratin ||= []).push(m.id);
+      }
+    }
+    delete S.baratin; return out;
+  });
+  verif(s.toujours <= 30 && s.jamais <= 30 && s.parfait === 100, 'Le baratin : mauvaise note pour qui répond toujours « Honnête » ou jamais', `toujours ${s.toujours} au mieux, jamais ${s.jamais} au mieux, tout juste ${s.parfait}`);
+  verif(!s.fautes && Object.values(s.choix).every(l => l.every(x => x > 45 && x < 55)), 'Le baratin : quatre réponses, deux messages de chaque sorte au moins, choix muets', `${s.fautes} fautes, ${Object.values(s.choix).map(l => `${Math.min(...l)} à ${Math.max(...l)} %`).join(' ; ')}`);
+  verif(!s.redites, 'Le baratin : un message vu ne revient qu’après les autres', `${s.redites} redites trop tôt`);
+  /* Temps écoulé et pause : vrais minuteurs, accélérés vingt fois. */
+  const f = await p.dire(async () => {
+    const d = ms => new Promise(r => setTimeout(r, ms)), pret = async g => { for (let i = 0; i < 1500; i++) { const v = g(); if (v) return v; await d(5); } throw new Error('attente trop longue'); }, $ = s => document.querySelector(s), m = Partie.prototype.minuteur, out = [];
+    Partie.prototype.minuteur = function (ms, g) { return m.call(this, ms / 20, g); };
+    S.son = false; S.niveaux.baratin = 15; libre('baratin'); $('.zone > .btn').click();
+    await pret(() => $('.corrige-baratin')); if (!/Temps écoulé/.test($('.corrige-baratin').textContent) || !$('.choixs .ok')) out.push('temps écoulé non signalé');
+    await pret(() => $('.choixs:not(.fait)')); mettreEnPause('x', 'y'); await d(1500); if (!$('.choixs:not(.fait)')) out.push('le temps court pendant la pause'); fermerPause();
+    partie.tuer(); accueil(); Partie.prototype.minuteur = m; return out;
+  });
+  verif(!f.length && !p.erreurs.length, 'Le baratin : temps écoulé, pause qui arrête le temps', [...f, ...p.erreurs.slice(0, 2)].join(' ; '));
+}
 try {
-  const lots = [regleSecrete, pliage, contenu, logique, finitions, calcul, memoire, souvenirs, () => jeux(1366, 768, 'ordinateur'), () => jeux(375, 667, 'téléphone'), async () => { await usage(); await notes(); }, () => seances(.85, 1, 30), () => seances(.7, 1.3, 30)];
+  const lots = [baratin, regleSecrete, pliage, contenu, logique, finitions, calcul, memoire, souvenirs, () => jeux(1366, 768, 'ordinateur'), () => jeux(375, 667, 'téléphone'), async () => { await usage(); await notes(); }, () => seances(.85, 1, 30), () => seances(.7, 1.3, 30)];
   /* Trois lots à la fois, dans un seul navigateur, pour ménager la mémoire. */
   await Promise.all([0, 1, 2].map(async () => { while (lots.length) await lots.shift()().catch(e => verif(false, 'test interrompu', e.stack.split('\n').slice(0, 3).join(' '))); }));
 } finally { ws.close(); nav.kill(); serveur.close(); await new Promise(r => nav.exitCode !== null ? r() : nav.once('exit', r)); rmSync(profil, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
