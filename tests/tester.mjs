@@ -3,7 +3,7 @@
    Profil temporaire et adresse à part : la vraie progression n'est jamais touchée. */
 import { spawn, execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { readFileSync, mkdtempSync, rmSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, mkdtempSync, rmSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +20,7 @@ const cache = lire('sw.js'), oublies = [...charges, 'style.css'].filter(f => !ca
 const chrono = ['jeux.js', 'atelier.js', 'bilan.js'].filter(f => /Date\.now|setTimeout/.test(lire(f))); verif(!chrono.length, 'les jeux passent par horloge() et p.minuteur()', chrono.join());
 
 /* ---------- navigateur ---------- */
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json' };
 const serveur = createServer((q, r) => { const f = join(RACINE, q.url === '/' ? 'index.html' : decodeURIComponent(q.url.split('?')[0])); if (!f.startsWith(RACINE) || !existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'text/plain' }); r.end(readFileSync(f)); });
 await new Promise(r => serveur.listen(0, '127.0.0.1', r)); const URL_JEU = `http://127.0.0.1:${serveur.address().port}/`;
 const chemins = (process.env.PATH || '').split(':').flatMap(d => ['chromium', 'chromium-browser', 'google-chrome', 'google-chrome-stable', 'brave', 'brave-browser', 'microsoft-edge'].map(n => join(d, n)));
@@ -83,6 +83,65 @@ async function contenu() {
   });
   const pires = [...r.out].sort((a, b) => b[2] - a[2]); verif(pires[0][2] <= 45, 'aucune réponse devinable par sa forme (45 % au plus)', pires.filter((x, i) => i < 3 || x[2] > 45).map(x => `${x[0]}, ${x[1]} ${x[2]} %`).join(' ; '));
   verif(!r.confus.length, 'aucun mot pris pour un autre', r.confus.slice(0, 5).join(' ; ')); verif(!r.communs.length && r.nbBilan >= 60, `les ${r.nbBilan} mots du bilan ne servent nulle part ailleurs`, r.communs.join());
+}
+
+/* ---------- 9. L'œil du peintre ---------- */
+async function peintre() {
+  const poids = readdirSync(join(RACINE, 'tableaux')).reduce((t, f) => t + statSync(join(RACINE, 'tableaux', f)).size, 0), p = await simule(.85, 1);
+  const d = await p.dire(() => Object.values(PEINTRES).flatMap(P => P.toiles.map(t => ({ id: t[0], role: t[1], titre: t[2], page: t[4], licence: t[5], nom: P.nom }))));
+  const absents = d.filter(t => !existsSync(join(RACINE, 'tableaux', `${t.id}.webp`))), horsLigne = d.filter(t => !lire('sw.js').includes(`'tableaux/${t.id}.webp'`));
+  verif(d.length === 80 && new Set(d.map(t => t.id)).size === 80 && !absents.length && !horsLigne.length, 'L’œil du peintre : 80 images présentes et disponibles hors ligne', `${d.length} tableaux, ${absents.length} absentes, ${horsLigne.length} hors de sw.js`);
+  verif(poids <= 2.5e6 && readdirSync(join(RACINE, 'tableaux')).length === 80, 'les tableaux pèsent 2,5 Mo au plus', `${(poids / 1e6).toFixed(2)} Mo`);
+  const credits = await p.dire(() => { science(); const l = [...document.querySelectorAll('.credits li')].map(li => [li.textContent, li.querySelector('a').href]); accueil(); return l; });
+  verif(credits.length === 80 && d.every(t => credits.some(([x, u]) => u.endsWith(t.page) && x.includes(t.titre.replace(/ ([:;?!%»])/g, '\u00a0$1')) && x.includes(t.nom) && x.includes(t.licence))), 'chaque tableau est crédité : œuvre, peintre, source, licence', `${credits.length} lignes`);
+  const r = await p.dire(async () => {
+    const fautes = new Set(), idDe = img => img.getAttribute('src').slice(9, -5), toile = id => Object.entries(PEINTRES).flatMap(([k, P]) => P.toiles.map(t => ({ k, id: t[0], role: t[1] }))).find(t => t.id === id);
+    const observer = Partie.prototype.observer, choix = Partie.prototype.choix; let lecon = [], test = [], montres = new Set();
+    const noter_ = z => { const img = z.querySelector('.cadre-toile img'); if (!img || z.querySelector('.corrige-toile')) return; const t = toile(idDe(img)), question = /Qui a peint/.test(document.querySelector('.consigne').textContent);
+      (question ? test : lecon).push(t);
+      if (question) { if (img.alt !== 'Tableau à attribuer') fautes.add('le texte alternatif donne la réponse'); if (t.role !== 'T') fautes.add('tableau d’apprentissage au test'); } else if (t.role !== 'A') fautes.add('tableau réservé montré à l’apprentissage'); };
+    Partie.prototype.observer = function (...a) { noter_(this.zone); return observer.apply(this, a); };
+    Partie.prototype.choix = function (...a) { noter_(this.zone); return choix.apply(this, a); };
+    for (let n = 1; n <= 15; n++) for (let i = 0; i < 12; i++) {
+      S = VIDE(); if (i % 3) S.peintre = { vus: [], p: Object.fromEntries(ORDRE_PEINTRES.slice(0, i % 8).map(k => [k, { b: 3, j: '2999-01-01' }])) };
+      lecon = []; test = []; await jouerPartie('peintre', n);
+      const [k, ouverts, paires, ex, , q] = PLAN_PEINTRE[n], suite = lecon.map(t => t.k);
+      if (suite.some((x, j) => x === suite[j - 1])) fautes.add(`niveau ${n} : deux tableaux d’un peintre à la suite`);
+      if (new Set(suite).size !== k) fautes.add(`niveau ${n} : ${new Set(suite).size} peintres au lieu de ${k}`);
+      if (suite.some(x => !ORDRE_PEINTRES.slice(0, ouverts).includes(x))) fautes.add(`niveau ${n} : peintre pas encore ouvert`);
+      if (i % 3 === 0 && [...new Set(suite)].filter(x => suite.includes(PEINTRES[x].proche)).length / 2 < paires) fautes.add(`niveau ${n} : paires proches absentes`);
+      if (test.length !== q || test.some(t => !suite.includes(t.k))) fautes.add(`niveau ${n} : questions ${test.length}`);
+      if (new Set([...lecon, ...test].map(t => t.id)).size !== lecon.length + test.length) fautes.add(`niveau ${n} : répétition`);
+    }
+    /* Parties enchaînées : un tableau n'est « jamais vu » qu'une fois, puis la réserve s'épuise et la mesure le dit. */
+    S = VIDE(); const vus = new Set(), bilans = [];
+    for (let i = 0; i < 30; i++) {
+      lecon = []; test = []; const hist = S.hist.length; await jouerPartie('peintre', 9);
+      const neufs = test.filter(t => !vus.has(t.id)), h = S.hist[hist];
+      const libres = ORDRE_PEINTRES.flatMap(k => PEINTRES[k].toiles.filter(t => t[1] === 'T' && !vus.has(t[0])).map(() => k));
+      test.forEach(t => vus.add(t.id)); bilans.push({ neufs: neufs.length, total: test.length, m: h.m });
+      if (!neufs.length && h.m != null) fautes.add('un tableau déjà vu compté comme nouveau');
+      if (neufs.length && h.m == null) fautes.add('mesure absente avec des tableaux nouveaux');
+    }
+    if (vus.size !== 40) fautes.add(`réserve : ${vus.size} tableaux de test montrés sur 40`);
+    /* Une image manquante : la partie va au bout. */
+    const I = window.Image; let k = 0; window.Image = function () { const i = new I(), d = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src'); if (k++ % 5 === 0) Object.defineProperty(i, 'src', { set: v => d.set.call(i, 'absent-' + k + '.webp'), get: () => d.get.call(i) }); return i; };
+    S = VIDE(); lecon = []; test = []; const manque = await jouerPartie('peintre', 8);
+    window.Image = function () { const i = new I(), d = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src'); Object.defineProperty(i, 'src', { set: () => d.set.call(i, 'absent.webp') }); return i; };
+    S = VIDE(); S.niveaux.peintre = 6; const rien = await jouerPartie('peintre', 6), reste = S.niveaux.peintre;
+    window.Image = I; Partie.prototype.observer = observer; Partie.prototype.choix = choix;
+    /* Une journée commencée garde son programme, et une ancienne sauvegarde ne perd rien. */
+    const c = cleJour(); S = adapter({ version: 1, niveaux: { sprint: 3 }, jours: { [c]: { etape: 1, scores: {}, fini: false, atelier: 'x', prog: ['memo', 'coup', 'suite'] } }, hist: [{ j: c, id: 'sprint', s: 80, n: 3 }] });
+    jourCourant(); const garde = S.jours[c].prog.join() === 'memo,coup,suite'; choisirPeintres(1); const intact = S.hist.length === 1 && !!S.jours[c] && S.niveaux.sprint === 3;
+    /* Retour espacé : un peintre reconnu attend, un peintre raté revient dès demain. */
+    const plans = new Set(PLAN_PEINTRE.slice(1).map(x => x.join())).size;
+    return { fautes: [...fautes], premier: bilans[0], dernier: bilans.at(-1), manque: manque.s, rien: rien.s, reste, garde, intact, plans };
+  });
+  verif(!r.fautes.length, 'apprentissage mélangé, test sur tableaux jamais montrés, aucune répétition', r.fautes.slice(0, 5).join(' ; '));
+  verif(r.premier.neufs === r.premier.total && r.dernier.neufs === 0 && r.dernier.m == null, 'réserve épuisée : plus rien ne s’ajoute à la courbe', JSON.stringify([r.premier, r.dernier]));
+  verif(r.manque >= 0 && r.rien === 85 && r.reste === 6, 'une image manquante ne bloque pas la partie', `${r.manque}, ${r.rien}, niveau ${r.reste}`);
+  verif(r.garde && r.intact && r.plans === 15, 'séance commencée inchangée, ancienne sauvegarde intacte, 15 niveaux différents', `${r.garde} ${r.intact} ${r.plans}`);
+  verif(!p.erreurs.filter(e => !/absent/.test(e)).length, 'L’œil du peintre sans erreur', p.erreurs.slice(0, 2).join(' ; '));
 }
 
 /* ---------- 3. les jeux, à trois niveaux et sur deux écrans ---------- */
@@ -385,11 +444,11 @@ async function pliage() {
     /* Une séance ouverte avant la mise à jour garde ses jeux. */
     /* Sur un an : avec combien de jeux de logique chaque autre jeu tombe-t-il ? */
     const avec = {}; for (let i = 0; i < 400; i++) { const [, x, l] = programme(decale('2027-01-01', i)); (avec[x] ||= new Set()).add(l); }
-    const moins = Math.min(...Object.values(avec).map(s => s.size)), longues = ['jongleur', 'chemin'].filter(x => avec[x].has('voisins'));
+    const moins = Math.min(...Object.values(avec).map(s => s.size)), longues = ['jongleur', 'chemin', 'peintre'].filter(x => avec[x].has('voisins'));
     const c = cleJour(), avant = ['memo', 'sprint', 'matrice']; S.jours[c] = { etape: 0, scores: {}, fini: false, prog: [...avant], atelier: 'histoire' }; const a = String(jourCourant()[1].prog); S.jours[c].etape = 2; S.jours[c].scores = { memo: 80 }; const b = String(jourCourant()[1].prog); delete S.jours[c];
     return { pire, moins, longues, jeux: L.filter(x => nb[x]).length, garde: a === String(avant) && b === String(avant) };
   });
-  verif(g.jeux === 7 && g.pire <= 8, 'programme : les sept jeux de logique reviennent en huit jours au plus', `${g.jeux} jeux, au pire ${g.pire} j`); verif(g.moins >= 3, 'programme : chaque autre jeu tombe avec au moins trois jeux de logique', `${g.moins} au moins`); verif(!g.longues.length, 'programme : Les voisins jamais avec Le jongleur ni Le chemin', g.longues.join()); verif(g.garde, 'une séance déjà commencée ne change pas');
+  verif(g.jeux === 7 && g.pire <= 8, 'programme : les sept jeux de logique reviennent en huit jours au plus', `${g.jeux} jeux, au pire ${g.pire} j`); verif(g.moins >= 3, 'programme : chaque autre jeu tombe avec au moins trois jeux de logique', `${g.moins} au moins`); verif(!g.longues.length, 'programme : Les voisins jamais avec Le jongleur, Le chemin ni L’œil du peintre', g.longues.join()); verif(g.garde, 'une séance déjà commencée ne change pas');
 
   /* Temps écoulé, mouvement réduit et pause : vrais minuteurs, accélérés vingt fois. */
   await p.cmd('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
@@ -532,7 +591,7 @@ async function baratin() {
   verif(!f.length && !p.erreurs.length, 'Le baratin : temps écoulé, pause qui arrête le temps', [...f, ...p.erreurs.slice(0, 2)].join(' ; '));
 }
 try {
-  const lots = [baratin, regleSecrete, pliage, contenu, logique, finitions, calcul, memoire, souvenirs, () => jeux(1366, 768, 'ordinateur'), () => jeux(375, 667, 'téléphone'), async () => { await usage(); await notes(); }, () => seances(.85, 1, 30), () => seances(.7, 1.3, 30)];
+  const lots = [peintre, baratin, regleSecrete, pliage, contenu, logique, finitions, calcul, memoire, souvenirs, () => jeux(1366, 768, 'ordinateur'), () => jeux(375, 667, 'téléphone'), async () => { await usage(); await notes(); }, () => seances(.85, 1, 30), () => seances(.7, 1.3, 30)];
   /* Trois lots à la fois, dans un seul navigateur, pour ménager la mémoire. */
   await Promise.all([0, 1, 2].map(async () => { while (lots.length) await lots.shift()().catch(e => verif(false, 'test interrompu', e.stack.split('\n').slice(0, 3).join(' '))); }));
 } finally { ws.close(); nav.kill(); serveur.close(); await new Promise(r => nav.exitCode !== null ? r() : nav.once('exit', r)); rmSync(profil, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }

@@ -1370,6 +1370,125 @@ async function jeuRegle(p, n) {
   return { score: moyenne(scores), detail: `${justes} suites bien rangées sur ${scores.length * 6}`, tech: scores.some(s => s < 95) ? 'lesdeux' : undefined, poids: scores.length < 2 ? .6 : 1 };
 }
 
+/* --- l'œil du peintre : reconnaître la manière d'un peintre sur des tableaux jamais vus ---
+   S.peintre = { vus : tableaux de test déjà montrés, p : { peintre : { b : palier, j : date de retour } } }.
+   PLAN_PEINTRE, par niveau : [peintres, ouverts à ce niveau, paires proches, tableaux montrés par peintre, temps d'un tableau, questions]. */
+const PLAN_PEINTRE = [, [3, 3, 0, 3, 5000, 6], [3, 4, 0, 3, 4600, 6], [4, 5, 0, 3, 4600, 6], [4, 6, 0, 3, 4200, 6], [4, 6, 1, 3, 4200, 7],
+  [5, 6, 1, 3, 3800, 7], [5, 7, 2, 3, 3800, 8], [5, 8, 2, 3, 3400, 8], [6, 8, 2, 3, 3400, 8], [6, 8, 3, 2, 3200, 8],
+  [6, 8, 3, 2, 2800, 8], [7, 8, 3, 2, 2800, 8], [7, 8, 3, 2, 2400, 8], [8, 8, 4, 2, 2400, 8], [8, 8, 4, 2, 2000, 8]];
+/* Ordre d'arrivée : les trois premiers ne se ressemblent pas du tout. */
+const ORDRE_PEINTRES = ['vermeer', 'vangogh', 'turner', 'friedrich', 'monet', 'cezanne', 'hooch', 'sisley'];
+const TEMPS_CORRIGE_PEINTRE = 8000, BUDGET_PEINTRE = 150000, ATTENTE_IMAGES = 10000;
+const suiviPeintres = () => { const s = S.peintre ||= {}; s.vus ||= []; s.p ||= {}; return s; };
+/* Un peintre bien reconnu (deux réussites) dont le retour n'est pas encore venu. */
+const peintreConnu = (s, k, auj) => s.p[k]?.b >= 2 && s.p[k].j > auj;
+/* D'abord ceux dont la date de retour est passée, puis les nouveaux, puis ceux qui reviendront le plus tôt. */
+function choisirPeintres(n, auj = cleJour()) {
+  const [k, ouverts, paires] = PLAN_PEINTRE[n], s = suiviPeintres(), pool = ORDRE_PEINTRES.slice(0, ouverts);
+  const rang = x => { const a = s.p[x]; return a && a.j <= auj ? [0, a.j] : !a ? [1, ''] : [2, a.j]; };
+  const tri = melange(pool).sort((a, b) => { const [i, x] = rang(a), [j, y] = rang(b); return i - j || x.localeCompare(y); });
+  const pris = [], libre = x => !pris.includes(x), partenaire = x => PEINTRES[x].proche;
+  let n2 = 0;
+  for (const x of tri) if (n2 < paires && pris.length + 2 <= k && libre(x) && pool.includes(partenaire(x)) && libre(partenaire(x))) { pris.push(x, partenaire(x)); n2++; }
+  for (const x of tri) if (pris.length < k && libre(x) && !pris.includes(partenaire(x))) pris.push(x);
+  for (const x of tri) if (pris.length < k && libre(x)) pris.push(x);
+  return ORDRE_PEINTRES.filter(x => pris.includes(x));
+}
+/* Mélange sans jamais deux fois le même peintre à la suite : on sert celui à qui il en reste le plus. */
+function entremeler(comptes) {
+  const reste = { ...comptes }, out = [];
+  for (;;) {
+    const l = melange(Object.keys(reste).filter(k => reste[k] > 0)).sort((a, b) => reste[b] - reste[a]);
+    if (!l.length) return out;
+    const x = l.find(k => k !== out.at(-1)) || l[0]; out.push(x); reste[x]--;
+  }
+}
+const toilesDe = (k, role) => PEINTRES[k].toiles.filter(t => t[1] === role).map(([id, , titre]) => ({ id, titre, peintre: k }));
+/* Répartit les questions : d'abord sur les peintres qui ont encore des tableaux jamais vus, sans qu'un seul les prenne toutes. */
+function questionsPeintre(peintres, q, s = suiviPeintres()) {
+  const neufs = Object.fromEntries(peintres.map(k => [k, melange(toilesDe(k, 'T').filter(t => !s.vus.includes(t.id)))]));
+  const vieux = Object.fromEntries(peintres.map(k => [k, toilesDe(k, 'T').filter(t => s.vus.includes(t.id)).sort((a, b) => s.vus.indexOf(a.id) - s.vus.indexOf(b.id))]));
+  const comptes = Object.fromEntries(peintres.map(k => [k, 0])), max = Math.ceil(q / peintres.length) + 1;
+  for (let i = 0; i < q; i++) {
+    const reste = melange(peintres).filter(k => comptes[k] < max && comptes[k] < neufs[k].length + vieux[k].length).sort((a, b) => comptes[a] - comptes[b]);
+    const k = reste.find(x => comptes[x] < neufs[x].length) || reste[0];
+    if (k) comptes[k]++;
+  }
+  const files = Object.fromEntries(peintres.map(k => [k, [...neufs[k], ...vieux[k].map(t => ({ ...t, revu: true }))]]));
+  return entremeler(comptes).map(k => files[k].shift());
+}
+/* Une image qui ne se charge pas est écartée : la partie continue sans elle. */
+async function chargerToiles(p, toiles) {
+  vider(p.zone, h('p', { class: 'info chargement-peintre' }, 'Je sors les tableaux…'));
+  const imgs = toiles.map(t => { t.img = new Image(); return t.img; });
+  await new Promise(r => {
+    let n = imgs.length; const fin = () => { annuler(); if (p.vivante) r(); }, annuler = p.minuteur(ATTENTE_IMAGES, fin);
+    toiles.forEach(t => { t.img.onload = t.img.onerror = () => { if (!--n) fin(); }; t.img.src = `tableaux/${t.id}.webp`; });
+  });
+  return toiles.filter(t => t.img.complete && t.img.naturalWidth);
+}
+const cadreToile = (t, alt) => { t.img.alt = alt; return h('div', { class: 'cadre-toile' }, t.img); };
+async function jeuPeintre(p, n) {
+  const auj = cleJour(), debut = horloge(), s = suiviPeintres(), [, , , ex, temps, q] = PLAN_PEINTRE[n], peintres = choisirPeintres(n, auj);
+  const parPeintre = Object.fromEntries(peintres.map(k => [k, peintreConnu(s, k, auj) ? 1 : ex]));
+  const files = Object.fromEntries(peintres.map(k => [k, melange(toilesDe(k, 'A'))]));
+  const lecons = entremeler(parPeintre).map(k => files[k].shift()), essais = questionsPeintre(peintres, q, s);
+  const pretes = new Set(await chargerToiles(p, [...lecons, ...essais]));
+
+  p.manches(0); p.solution = null;
+  const aVoir = lecons.filter(t => pretes.has(t));
+  for (const [i, t] of aVoir.entries()) {
+    const nom = PEINTRES[t.peintre].nom;
+    p.consigne(`Retiens sa manière : tableau ${i + 1} sur ${aVoir.length}.`);
+    vider(p.zone, cadreToile(t, `Tableau ${deNom(nom)}`), h('p', { class: 'nom-peintre' }, nom));
+    const suite = p.observer(temps, i < aVoir.length - 1 ? 'Suivant' : 'Place au test');
+    p.zone.querySelector('.btn')?.focus({ preventScroll: true });
+    await suite;
+  }
+
+  const aTester = essais.filter(t => pretes.has(t)), scores = [], neufs = [], par = {};
+  p.manches(aTester.length);
+  for (const [i, t] of aTester.entries()) {
+    if (i >= 4 && tempsJoue(p, debut) > BUDGET_PEINTRE) break;
+    p.inedit(() => t, x => [x.id]);
+    const P = PEINTRES[t.peintre], bon = P.nom;
+    /* Quatre noms au plus, parmi les peintres montrés ; celui avec qui on le confond en fait partie. */
+    const autres = melange(peintres.filter(k => k !== t.peintre)).sort((a, b) => (b === P.proche) - (a === P.proche)).slice(0, 3);
+    const noms = ORDRE_PEINTRES.filter(k => k === t.peintre || autres.includes(k)).map(k => PEINTRES[k].nom);
+    p.solution = bon;
+    p.consigne('Qui a peint ce tableau ?');
+    vider(p.zone, cadreToile(t, 'Tableau à attribuer'));
+    if (!t.revu) { s.vus.push(t.id); sauver(); }
+    const rep = await p.choix(noms, bon, x => x, 'toiles'), juste = rep === bon;
+    scores.push(juste ? 100 : 0); (par[t.peintre] ||= []).push(juste); if (!t.revu) neufs.push(juste);
+    p.manche(juste ? 100 : 0); juste ? son.bon() : son.faux();
+    const texte = juste ? `Oui, ${bon}.` : `C’était ${bon}, pas ${rep}.`;
+    t.img.alt = `${t.titre}, ${bon}`; annonce(`${texte} ${P.vue}`);
+    p.zone.querySelector('.choixs').remove();
+    p.zone.append(h('div', { class: 'corrige-toile' }, h('p', { class: 'verdict ' + (juste ? 'ok' : 'non') }, texte), h('p', { class: 'vue' }, P.vue)));
+    const suite = p.observer(TEMPS_CORRIGE_PEINTRE, i < aTester.length - 1 ? 'Tableau suivant' : 'Terminer');
+    p.zone.querySelector('.btn')?.focus({ preventScroll: true });
+    await suite;
+  }
+
+  /* Les peintres reviennent comme les mots du Carnet : de plus en plus tard tant qu'on les reconnaît. */
+  for (const k of peintres) {
+    const a = s.p[k], l = par[k];
+    if (!l) { if (!a) s.p[k] = { b: 0, j: decale(auj, PALIERS[0]) }; continue; }
+    const tout = l.every(Boolean);
+    if (tout && a && a.j > auj) continue;
+    const b = !tout || !a ? 0 : Math.min(a.b + 1, PALIERS.length - 1);
+    s.p[k] = { b, j: decale(auj, PALIERS[b]) };
+  }
+  sauver();
+  if (!scores.length) return { score: CIBLE, detail: 'Les tableaux n’ont pas pu se charger : ton niveau ne change pas' };
+  const justes = scores.filter(x => x).length, deja = scores.length - neufs.length, k = neufs.filter(Boolean).length;
+  const detail = !deja ? `${justes} tableaux jamais vus bien attribués sur ${scores.length}`
+    : neufs.length ? `${justes} sur ${scores.length}. Jamais vus : ${k} sur ${neufs.length} ; les autres, déjà vus, restent hors de la courbe`
+      : `${justes} sur ${scores.length}, tous déjà vus : plus de tableau nouveau pour ces peintres, rien ne s’ajoute à la courbe`;
+  return { score: moyenne(scores), detail, m: neufs.length ? Math.round(k / neufs.length * 100) : null, tech: justes < scores.length ? 'maniere' : undefined };
+}
+
 /* ================= CATALOGUE ================= */
 const DOMAINES = { memoire: ['Mémoire', C.bleu, 'rond'], vitesse: ['Vitesse', '#7443c9', 'etoile'], calcul: ['Calcul', '#d23a26', 'triangle'], logique: ['Logique', '#0b7f48', 'carre'] };
 /* unite : [ce que mesure la courbe, sens du progrès (1 = plus haut, -1 = plus bas), unité].
@@ -1381,6 +1500,7 @@ const JEUX = {
   visages: { nom: 'Les présentations', d: 'memoire', f: 'rond', c: C.bleu, unite: ['Personnes à retenir', 1, 'visages'], regle: 'On te présente plusieurs personnes. Retrouve ensuite le prénom de chacune.', points: n => `Prénom écrit seul : 100 points, reconnu : 50.${PLAN_VISAGES[n][1] ? ' On te demandera aussi des passions.' : ''} ${Math.round(PLAN_VISAGES[n][0] * PLAN_VISAGES[n][2])} secondes pour tout retenir.`, jouer: jeuVisages },
   deja: { nom: 'Déjà vu', d: 'memoire', f: 'coeur', c: C.rose, unite: ['Écart maîtrisé', 1, 'tours'], regle: 'Des gommettes défilent. Repère celles qui reviennent après un nombre précis de tours.', points: 'Un oubli retire 17 points, une fausse alerte 11.', jouer: jeuDeja },
   carnet: { nom: 'Le carnet', d: 'memoire', f: 'etoile', c: C.vert, unite: ['Mots retrouvés après un jour ou plus', 1, 'mots'], regle: 'Apprends quelques mots d’espagnol. Ils reviendront dans tes prochaines séances, de plus en plus espacés.', points: n => `Seul le premier essai de chaque mot compte. ${Math.round(tempsMot(n) / 1000)} secondes par mot nouveau.`, jouer: jeuCarnet },
+  peintre: { nom: 'L’œil du peintre', d: 'memoire', f: 'coeur', c: C.cyan, unite: ['Tableaux jamais vus bien attribués', 1, '%'], regle: 'Des tableaux de plusieurs peintres défilent avec leur nom. Retrouve ensuite qui a peint d’autres tableaux.', points: n => `Chaque tableau bien attribué compte pareil. ${String(PLAN_PEINTRE[n][4] / 1000).replace('.', ',')} secondes au plus pour chaque exemple.`, jouer: jeuPeintre },
   memo: { nom: 'L’atelier de mémoire', d: 'memoire', f: 'carre', c: C.jaune, unite: ['Techniques déjà réussies', 1, 'techniques'], regle: 'Apprends une technique de mémorisation sur un exemple, puis sers-t’en seul.', points: 'Essai guidé : 20 points. Détour : 20. Rappel seul : 60. Un choix juste après un oubli vaut la moitié.', jouer: (...a) => jeuMemo(...a) },
   coup: { nom: 'Coup d’œil', d: 'vitesse', f: 'etoile', c: C.jaune, unite: ['Temps d’affichage le plus court', -1, 'ms'], regle: 'Une image apparaît en un éclair. Dis ce qu’il y avait au centre, et où était l’étoile.', jouer: jeuCoup },
   sprint: { nom: 'Le sprint', d: 'calcul', f: 'triangle', c: C.rouge, unite: ['Réponses justes en une minute', 1, 'réponses'], regle: 'Une minute de calcul mental. Enchaîne le plus de réponses justes possible.', jouer: jeuSprint },
@@ -1398,15 +1518,15 @@ const parDomaine = d => Object.keys(JEUX).filter(k => JEUX[k].d === d);
 
 /* Programme du jour, fixe pour une date : l'atelier du jour d'abord, puis deux jeux.
    L'atelier alterne mémoire et calcul ; l'autre domaine fournit alors un jeu, et la logique le dernier.
-   Les jeux de logique reviennent en huit jours au plus, ceux de vitesse et de calcul en six, ceux de mémoire en douze. */
+   Les jeux de logique reviennent en huit jours au plus, ceux de vitesse et de calcul en six, ceux de mémoire en quatorze. */
 /* L'ordre des sept jeux de logique, semaine après semaine, sur douze semaines. D'une semaine à la suivante, un jeu avance
    ou recule d'un jour au plus : il revient en 6 à 8 jours, et les autres jeux ne tombent pas toujours avec le même.
-   Les voisins, longs, ne tombent jamais avec Le jongleur ni Le chemin : la séance d'un joueur lent dépassait dix minutes. */
-const ORDRE_LOGIQUE = ['3025164', '0325146', '3052146', '3025164', '3025146', '0325164', '0231564', '0231546', '0235146', '0325146', '0325164', '3052614'];
+   Les voisins, longs, ne tombent jamais avec Le jongleur, Le chemin ni L’œil du peintre : la séance d'un joueur lent dépassait dix minutes. */
+const ORDRE_LOGIQUE = ['0325614', '3025641', '3052641', '0352614', '0325164', '0231546', '2013456', '2104365', '2104365', '2013456', '0231546', '0235164'];
 function programme(cle) {
-  const j = numeroJour(cle), M = ['carnet', 'chemin', 'visages', 'chiffres', 'palais', 'deja'], V = ['coup', 'sprint', 'jongleur'], L = ['suite', 'chances', 'voisins', 'matrice', 'pliage', 'regle', 'baratin'];
+  const j = numeroJour(cle), M = ['deja', 'carnet', 'chemin', 'visages', 'palais', 'chiffres', 'peintre'], V = ['coup', 'sprint', 'jongleur'], L = ['suite', 'chances', 'voisins', 'matrice', 'pliage', 'regle', 'baratin'];
   const k = Math.floor(j / 2), l = L[ORDRE_LOGIQUE[Math.floor(j / 7) % ORDRE_LOGIQUE.length][j % 7]];
-  return j % 2 ? ['atelier', M[k % 6], l] : ['memo', V[k % 3], l];
+  return j % 2 ? ['atelier', M[k % 7], l] : ['memo', V[k % 3], l];
 }
 
 /* ================= CE QUE DIT LA SCIENCE =================
@@ -1423,6 +1543,7 @@ const REF = {
   uttal: ['Uttal et al., 2013', '10.1037/a0028446'], wright: ['Wright et al., 2008', '10.3758/pbr.15.4.763'],
   gale: ['Gale et Ball, 2006', '10.1080/02724980543000051'], tweney: ['Tweney et al., 1980', '10.1080/00335558008248237'], morewedge: ['Morewedge et al., 2015', '10.1177/2372732215600886'],
   roozenbeek: ['Roozenbeek et al., 2022', '10.1126/sciadv.abo6254'], simchon: ['Simchon et al., 2025', '10.1016/j.copsyc.2025.102194'], modirrousta: ['Modirrousta-Galian et Higham, 2023', '10.1037/xge0001395'],
+  brunmair: ['Brunmair et Richter, 2019', '10.1037/bul0000209'], kornell: ['Kornell et Bjork, 2008', '10.1111/j.1467-9280.2008.02127.x'],
   woods: ['Woods et al., 2011', '10.1080/13803395.2010.493149'], wilson: ['Wilson et al., 2019', '10.1038/s41467-019-12552-4'],
 };
 /* nom : la méthode, telle que les chercheurs l'appellent. court : affiché avant de jouer. texte : page Science. */
@@ -1432,6 +1553,7 @@ const SCIENCE = {
   suite: { n: 3, nom: 'Raisonnement inductif', court: 'Compléter des suites : le cœur de l’entraînement au raisonnement de l’étude ACTIVE, avec un gain encore mesurable dix ans après.', texte: 'Compléter des suites est au cœur de l’entraînement au raisonnement de l’étude ACTIVE. Le gain sur le raisonnement était encore mesurable dix ans après. Participants âgés.', refs: ['rebok'] },
   pliage: { n: 3, nom: 'Entraînement spatial', court: 'Les capacités spatiales progressent avec l’entraînement : méta-analyse de 217 études.', texte: 'Une méta-analyse de 217 études trouve un effet moyen de l’entraînement spatial (0,47), qui s’étend à d’autres tâches spatiales non travaillées. Dans une étude, 21 jours de pratique du pliage mental ou de la rotation ont aussi fait progresser sur l’autre exercice, mais avec 31 personnes seulement. Attends des progrès sur les tâches spatiales, rien de promis au-delà.', refs: ['uttal', 'wright'] },
   carnet: { n: 3, nom: 'Rappel actif espacé', court: 'Retrouver un mot de mémoire, encore et encore, le fixe bien mieux que le relire : étude parue dans Science en 2008.', texte: 'Pour du vocabulaire étranger, se tester à répétition a eu un grand effet sur le souvenir à long terme, alors que relire un mot déjà su n’en avait aucun. Une autre étude, sur plus de 1 350 personnes, montre l’intérêt d’espacer les révisions. Ce que tu retiens, ce sont ces mots : la mémoire en général n’en devient pas meilleure.', refs: ['karpicke', 'cepeda2'] },
+  peintre: { n: 3, nom: 'Exemples mélangés', court: 'Voir les peintres mélangés aide à reconnaître leur manière : méta-analyse de 59 études, avec l’effet le plus fort sur les tableaux.', texte: 'Une méta-analyse de 59 études trouve que mélanger les exemples aide à apprendre des catégories, et surtout avec des tableaux (0,67). Dans l’expérience d’origine, les participants croyaient à tort mieux apprendre quand les tableaux d’un même peintre se suivaient. Limite : tu apprends à reconnaître ces peintres, pas à mieux observer en général. Ce jeu précis n’a pas été testé.', refs: ['brunmair', 'kornell'] },
   chances: { n: 2, nom: 'Raisonnement en fréquences', court: 'Compter des cas au lieu de manier des pourcentages : moins de deux heures d’entraînement ont suffi, avec un effet durable.', texte: 'Deux études ont entraîné des personnes à traduire des pourcentages en nombres de cas. Elles ont mieux appris et mieux retenu qu’avec une formule, et s’en sont servies sur des problèmes nouveaux. Une méta-analyse de 35 articles confirme que ce format aide, même si beaucoup de gens se trompent encore.', refs: ['sedlmeier', 'mcdowell'] },
   atelier: { n: 2, nom: 'Exemples résolus et stratégies', court: 'Étudier un exemple résolu avant de s’exercer aide en mathématiques : effet moyen dans une méta-analyse de 2023.', texte: 'Tu étudies un exemple résolu, tu refais les étapes, puis tu mélanges les techniques. Les exemples résolus ont un effet moyen en mathématiques. Dans un essai auprès de 220 élèves, apprendre des stratégies a surtout aidé les plus jeunes, jusque sur des soustractions non travaillées. Dans un autre, 236 élèves ont appris à choisir leur méthode avec des exercices mélangés. Ces deux essais portent sur des enfants ; la méta-analyse va de l’école primaire à l’université.', refs: ['barbieri', 'caviola', 'nemeth'] },
   memo: { n: 2, nom: 'Apprentissage de techniques de mémoire', court: 'Apprendre des techniques fait progresser la mémoire plus que simplement s’exercer : méta-analyse chez des personnes de 60 ans et plus.', texte: 'Une méta-analyse de 1992 compare les gains de mémoire de personnes de 60 ans et plus : environ deux fois plus grands après l’apprentissage de techniques que sans. Aucune technique ne s’y montrait meilleure que les autres. Tu inventes tes propres images : dans cinq expériences sur des notions de chimie, créer son moyen mnémotechnique aidait plus que lire celui d’un autre. L’enchaînement précis de cet atelier, lui, n’a pas été testé.', refs: ['verhaeghen', 'tullis'] },

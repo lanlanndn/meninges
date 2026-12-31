@@ -19,8 +19,9 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 |---|---|
 | `moteur.js` | DOM (`h`, `vider`), hasard, dates, sauvegarde, niveaux (`noter`, `elan`, `rythme`), sons, gommettes, classe `Partie` (dont `inedit`) |
 | `baratin.js` | Textes du Baratin : procédés, messages trompeurs et honnêtes (le jeu est dans `jeux.js`, `jeuBaratin`) |
+| `peintre.js` | Données de L’œil du peintre : huit peintres, 80 tableaux (images dans `tableaux/`), phrases « quoi regarder » (le jeu est dans `jeux.js`, `jeuPeintre`) |
 | `jeux.js` | Réponses écrites (`rappelLibre`, `citer`, `expliquer`), les jeux (sauf l'atelier de mémoire), `JEUX`, `programme()`, études (`REF`, `SCIENCE`), message du jour (`unMessage`) et ses listes, rappels espacés |
-| `techniques.js` | Les 50 techniques (`TECH`, `TECH_JEU`), leur choix, l'ampoule, indices, corrections, page Techniques |
+| `techniques.js` | Les 51 techniques (`TECH`, `TECH_JEU`), leur choix, l'ampoule, indices, corrections, page Techniques |
 | `atelier.js` | L'atelier du jour : `BESOINS`, choix de la technique (`choisirAtelier`), énoncés réels du calcul (`SITUATIONS`, quatre par technique, deux tirés par partie), matière de la mémoire (`FAITS`, `EXPOSES`, `ORDRES`, `MOMENTS`…), atelier de mémoire (`MEMO`, `jeuMemo`) |
 | `progres.js` | Courbes, tableau, export et import |
 | `bilan.js` | Bilan du mois : trois épreuves absentes des jeux, sans correction affichée |
@@ -29,9 +30,9 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 | `tests/` | Tests automatiques et joueur simulé ; jamais chargés par le jeu |
 | `style.css` | Tous les styles ; polices locales `titre.woff2` et `texte.woff2` |
 
-## Les 18 jeux
+## Les 19 jeux
 
-- Mémoire : Le chemin, Aller-retour, Le palais, Les présentations, Déjà vu, Le carnet (mots d'espagnol, `MOTS`), L'atelier de mémoire (`memo`).
+- Mémoire : Le chemin, Aller-retour, Le palais, Les présentations, Déjà vu, Le carnet (mots d'espagnol, `MOTS`), L'atelier de mémoire (`memo`), L'œil du peintre (`peintre`, reconnaître la manière d'un peintre).
 - Vitesse : Coup d'œil.
 - Calcul : Le sprint, Le jongleur, L'atelier de calcul (`atelier`).
 - Logique : Et ensuite ?, La matrice, Les voisins, Les chances (probabilités en nombres de cas), Le pliage (feuille pliée et percée, figure tournée), La règle secrète (trouver la règle qui sépare des suites de trois nombres en « Dax » et « Med »), Le baratin (message honnête ou procédé de manipulation).
@@ -47,7 +48,7 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 ### Séance et message du jour
 
 - Séance : `hier` (message précédent), `ancien` (message gardé, à 7 puis 30 jours), `mots` (quatre mots du Carnet à revoir, deux les jours `ancien`, si Le carnet n'est pas au programme), `message`, l'atelier du jour, deux jeux, `rappel`. Les trois premières étapes n'existent que s'il y a quelque chose à revoir.
-- `programme(date)` : l'atelier du jour en premier, `memo` et `atelier` en alternance ; puis un jeu de l'autre domaine et un de logique. Le choix dépend seulement de la date. Retour au plus tard : vitesse et calcul 6 jours, logique 8 (6 à 8), mémoire 12. La logique suit `ORDRE_LOGIQUE` : sans lui, chaque jeu de vitesse, de calcul ou de mémoire tombait toujours avec le même jeu de logique ; il en rencontre au moins cinq. Les voisins ne tombent jamais avec Le jongleur ni Le chemin (séances de plus de dix minutes).
+- `programme(date)` : l'atelier du jour en premier, `memo` et `atelier` en alternance ; puis un jeu de l'autre domaine et un de logique. Le choix dépend seulement de la date. Retour au plus tard : vitesse et calcul 6 jours, logique 8 (6 à 8), mémoire 14. La logique suit `ORDRE_LOGIQUE` : sans lui, chaque jeu de vitesse, de calcul ou de mémoire tombait toujours avec le même jeu de logique ; il en rencontre au moins trois (cinq avant le septième jeu de mémoire : quatorze jours, deux semaines exactes, fixent le jour de la semaine de chacun). Les voisins ne tombent jamais avec Le jongleur, Le chemin ni L’œil du peintre (séances de plus de dix minutes).
 - Message du jour : sept modèles dans `unMessage`, un type différent chaque jour. Ajouter un modèle : 4 informations au départ, 6 au-dessus du niveau 3, 8 au-dessus du niveau 8, une question `cle` pour ce que `rep` révèle, et changer le modulo (premier avec 4, sinon les messages gardés seraient toujours du même type).
 - Un message est gardé longtemps tous les quatre jours au plus (`aGarder`), puis revu à 7 et 30 jours (`REVOIR`). `rep` sert à le reconnaître : jamais deux fois le même en cours.
 
@@ -67,6 +68,7 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 - Et ensuite ? : `regles` va de la plus simple à la plus difficile, et chaque niveau y prend une tranche différente. Ajouter une règle à sa place, puis revoir les tranches : deux niveaux de suite ne doivent jamais proposer les mêmes règles.
 - Les voisins : le nombre de possibilités ne baisse jamais d'un niveau au suivant. Aux niveaux 1 et 2, un indice donne directement une maison. Trois essais, annoncés ; revérifier la même réponse n'en coûte pas.
 - Le baratin : `PLAN_BARATIN` donne les procédés possibles et le nombre de messages de chaque difficulté (quinze réglages différents). Au moins deux honnêtes et deux trompeurs dans les six premiers messages, proportion jamais annoncée. Note (`noteBaratin`) : tout croire et tout soupçonner valent 25. Quatre réponses tirées de la même façon que le message soit honnête ou non ; au niveau 1, la troisième (bouc émissaire) n’est jamais la bonne. Temps par message selon sa longueur, correction passée seule après 7 s : 2 min 30 au plus. Un message ne doit avoir qu’une lecture défendable ; longueur et ponctuation restent comparables entre les deux sortes (contrôlé par les tests). Pas de politique, religion, santé, personne, marque ni groupe réel.
+- L’œil du peintre : par peintre, cinq tableaux d’apprentissage (rôle A) et cinq réservés au test (T), jamais montrés avant. Quand ils sont épuisés, les tableaux revus sont signalés dans le détail et restent hors de la mesure. Jamais deux tableaux du même peintre à la suite à l’apprentissage. Le nom du fichier et le texte alternatif ne donnent pas le peintre avant la réponse. Un nouveau tableau : recadrer signature et cadre, WebP, 2,5 Mo au total au plus, l’ajouter à `peintre.js` et à `sw.js`.
 - Bilan du mois tous les 28 jours : ne pas en faire un jeu, ne pas afficher les corrections, garder la difficulté fixe, sinon les bilans ne se comparent plus.
 
 ### Énoncés et réponses
@@ -128,6 +130,7 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 - Les champs ajoutés plus tard (`S.tech`, `S.conseil`) peuvent manquer : toujours prévoir leur absence.
 - `S.archives` (messages gardés), `S.garde` (date du dernier), `S.rates` (calculs ratés), `S.bilans` : absents dans les anciennes sauvegardes.
 - `S.baratin` : repères des messages du Baratin déjà vus (`cleMessage`), absent dans les anciennes sauvegardes.
+- `S.peintre` : `{ vus, p }`, tableaux de test déjà montrés et retour espacé de chaque peintre, absent dans les anciennes sauvegardes.
 - `S.regles` : les douze dernières règles vues dans La règle secrète, absent dans les anciennes sauvegardes.
 - `j` (`S.jours[date]`) : `duree` est la durée réelle de la séance, pauses exclues ; `techVue` peut manquer.
 - `S.ateliers` : `{ technique: { n, s, j } }`, absent dans les anciennes sauvegardes.
@@ -151,7 +154,7 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 
 ## Tester
 
-Avant chaque publication : `node tests/tester.mjs` (Node 22 et un navigateur Chromium, rien à installer, moins d’une minute). Il contrôle la syntaxe, les noms globaux en double, `sw.js`, les réponses devinables, les listes de mots, les 18 jeux aux niveaux 1, 8 et 15 sur ordinateur et téléphone (erreurs, débordements, texte caché), des séances entières et leur durée, les onglets, le bouton Retour et la pause. `tests/joueur.js` est le joueur simulé : un jeu qui utilise `p.joueur` directement doit y être ajouté (`agir`).
+Avant chaque publication : `node tests/tester.mjs` (Node 22 et un navigateur Chromium, rien à installer, moins d’une minute). Il contrôle la syntaxe, les noms globaux en double, `sw.js`, les réponses devinables, les listes de mots, les 19 jeux aux niveaux 1, 8 et 15 sur ordinateur et téléphone (erreurs, débordements, texte caché), des séances entières et leur durée, les onglets, le bouton Retour et la pause. `tests/joueur.js` est le joueur simulé : un jeu qui utilise `p.joueur` directement doit y être ajouté (`agir`).
 
 Un seul navigateur à la fois : six lancés ensemble ont saturé la mémoire du PC.
 

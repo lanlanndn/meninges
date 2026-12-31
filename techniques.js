@@ -34,6 +34,7 @@ const TECH = {
   crochets: { d: 'memoire', nom: 'La liste à crochets', geste: 'Apprends une image par nombre, qui sonne comme lui : un, un nain ; six, une saucisse. Accroche ensuite chaque élément à son numéro.', ex: ['numéro 6 : un tapis', 'une saucisse roulée dans le tapis'], vie: 'une liste numérotée, dix points à présenter.', ref: 'roediger80' },
   pourquoi: { d: 'memoire', nom: 'Demander pourquoi', geste: 'Devant un fait, demande-toi pourquoi il est vrai et réponds avec ce que tu sais déjà. La raison retient le fait.', ex: ['le miel se conserve', 'pourquoi ? trop peu d’eau pour les microbes'], vie: 'un article, un documentaire, un cours.', ref: 'wood' },
   consonnes: { d: 'memoire', nom: 'Les chiffres en consonnes', geste: 'Donne un son à chaque chiffre, puis ajoute des voyelles pour former un mot. Un mot se voit, un nombre non.', ex: ['34 : M, R', 'un mur'], vie: 'une date, un numéro de chambre, un code à garder longtemps.', ref: 'kliegl' },
+  maniere: { d: 'memoire', nom: 'La manière avant le sujet', geste: 'Avant le sujet, regarde comment c’est peint : la touche, la lumière, les couleurs. Le même sujet existe chez plusieurs peintres.', ex: ['« un pont, donc lui »', '« petite touche, grand ciel : lui »'], vie: 'devant un tableau au musée.', note: 'Conseil de bon sens, non testé par une étude' },
   /* vitesse */
   regard: { d: 'vitesse', nom: 'Le regard large', geste: 'Fixe le centre et ne pars pas chercher l’étoile. Laisse-la venir sur le côté.', ex: ['les yeux courent', 'les yeux restent, l’attention s’ouvre'], vie: 'en marchant ou à vélo, remarquer ce qui bouge sur les côtés.', note: 'C’est la consigne de l’exercice' },
   /* calcul */
@@ -73,7 +74,7 @@ const TECH = {
 /* Pour chaque jeu, les techniques et le niveau où elles deviennent utiles. */
 const TECH_JEU = {
   chemin: [['dessin', 1], ['morceaux', 5]], chiffres: [['regrouper', 1], ['envers', 2]], palais: [['lieux', 1], ['interaction', 1]],
-  carnet: [['image', 1], ['reciter', 2]], chances: [['parmi', 1], ['compter', 4]],
+  carnet: [['image', 1], ['reciter', 2]], peintre: [['maniere', 1]], chances: [['parmi', 1], ['compter', 4]],
   visages: [['detail', 1], ['reciter', 2]], deja: [['film', 1]], coup: [['regard', 1]],
   /* Trois techniques ouvertes dès le départ, puis une par niveau : le besoin du jour change même si le niveau stagne. */
   atelier: [['dizaine', 1], ['dix', 1], ['decaler', 1], ['fois5', 2], ['div5', 3], ['rond', 4], ['doubler', 5], ['moitie', 6], ['fois9', 7], ['vingtcinq', 8], ['decouper', 9], ['echange', 10], ['onze', 11], ['carre5', 12], ['autour', 13]],
