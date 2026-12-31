@@ -383,10 +383,13 @@ async function pliage() {
     const L = ['suite', 'chances', 'voisins', 'matrice', 'pliage', 'regle'], der = {}; let pire = 0; const nb = {};
     for (let i = 0; i < 400; i++) { const c = decale('2027-01-01', i), l = programme(c)[2]; nb[l] = (nb[l] || 0) + 1; if (l in der) pire = Math.max(pire, i - der[l]); der[l] = i; }
     /* Une séance ouverte avant la mise à jour garde ses jeux. */
+    /* Sur un an : avec combien de jeux de logique chaque autre jeu tombe-t-il ? */
+    const avec = {}; for (let i = 0; i < 400; i++) { const [, x, l] = programme(decale('2027-01-01', i)); (avec[x] ||= new Set()).add(l); }
+    const moins = Math.min(...Object.values(avec).map(s => s.size)), longues = ['jongleur', 'chemin'].filter(x => avec[x].has('voisins'));
     const c = cleJour(), avant = ['memo', 'sprint', 'matrice']; S.jours[c] = { etape: 0, scores: {}, fini: false, prog: [...avant], atelier: 'histoire' }; const a = String(jourCourant()[1].prog); S.jours[c].etape = 2; S.jours[c].scores = { memo: 80 }; const b = String(jourCourant()[1].prog); delete S.jours[c];
-    return { pire, jeux: L.filter(x => nb[x]).length, garde: a === String(avant) && b === String(avant) };
+    return { pire, moins, longues, jeux: L.filter(x => nb[x]).length, garde: a === String(avant) && b === String(avant) };
   });
-  verif(g.jeux === 6 && g.pire === 6, 'programme : les six jeux de logique reviennent tous les six jours', `${g.jeux} jeux, au pire ${g.pire} j`); verif(g.garde, 'une séance déjà commencée ne change pas');
+  verif(g.jeux === 6 && g.pire <= 7, 'programme : les six jeux de logique reviennent en sept jours au plus', `${g.jeux} jeux, au pire ${g.pire} j`); verif(g.moins >= 3, 'programme : chaque autre jeu tombe avec au moins trois jeux de logique', `${g.moins} au moins`); verif(!g.longues.length, 'programme : Les voisins jamais avec Le jongleur ni Le chemin', g.longues.join()); verif(g.garde, 'une séance déjà commencée ne change pas');
 
   /* Temps écoulé, mouvement réduit et pause : vrais minuteurs, accélérés vingt fois. */
   await p.cmd('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });

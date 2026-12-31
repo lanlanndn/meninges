@@ -1314,10 +1314,14 @@ const parDomaine = d => Object.keys(JEUX).filter(k => JEUX[k].d === d);
 
 /* Programme du jour, fixe pour une date : l'atelier du jour d'abord, puis deux jeux.
    L'atelier alterne mémoire et calcul ; l'autre domaine fournit alors un jeu, et la logique le dernier.
-   Les jeux de logique reviennent tous les six jours, ceux de vitesse et de calcul en six, ceux de mémoire en douze. */
+   Les jeux de logique reviennent en sept jours au plus, ceux de vitesse et de calcul en six, ceux de mémoire en douze. */
+/* L'ordre des six jeux de logique, bloc de six jours après bloc. D'un bloc au suivant, un jeu avance ou recule d'un jour
+   au plus : il revient en 5 à 7 jours, et les autres jeux ne tombent pas toujours avec le même. Les voisins, longs, ne tombent
+   jamais avec Le jongleur ni Le chemin : la séance d'un joueur lent dépassait dix minutes. */
+const ORDRE_LOGIQUE = ['135402', '153042', '513024', '531204', '351240', '315420'];
 function programme(cle) {
   const j = numeroJour(cle), M = ['carnet', 'chemin', 'visages', 'chiffres', 'palais', 'deja'], V = ['coup', 'sprint', 'jongleur'], L = ['suite', 'chances', 'voisins', 'matrice', 'pliage', 'regle'];
-  const k = Math.floor(j / 2), l = L[(j + 4) % 6];
+  const k = Math.floor(j / 2), t = j + 4, l = L[ORDRE_LOGIQUE[Math.floor(t / 6) % ORDRE_LOGIQUE.length][t % 6]];
   return j % 2 ? ['atelier', M[k % 6], l] : ['memo', V[k % 3], l];
 }
 
