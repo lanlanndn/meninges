@@ -78,7 +78,7 @@ const TECH_JEU = {
   memo: [['regrouper', 1], ['histoire', 1], ['detail', 1], ['quand', 1], ['image', 2], ['initiales', 3], ['lieux', 4], ['formes', 5], ['idees', 6], ['crochets', 7], ['pourquoi', 8], ['consonnes', 9]],
   sprint: [['dizaine', 1], ['decaler', 1], ['decouper', 3], ['inverse', 3], ['dix', 6]], jongleur: [['initiales', 1], ['terminaison', 2]],
   suite: [['ecarts', 1], ['rangs', 1], ['une', 1], ['facteur', 2], ['croise', 4], ['famille', 4]],
-  matrice: [['une', 1], ['predire', 2], ['eliminer', 5]], voisins: [['ancre', 1], ['cas', 3]], rappel: [['histoire', 1], ['reciter', 2]],
+  matrice: [['une', 1], ['predire', 2], ['eliminer', 5]], pliage: [['une', 1], ['predire', 2], ['eliminer', 5]], voisins: [['ancre', 1], ['cas', 3]], rappel: [['histoire', 1], ['reciter', 2]],
 };
 const ACQUISE = 3;
 const suivi = t => (S.tech ||= {})[t] ||= { n: 0, ok: 0 };

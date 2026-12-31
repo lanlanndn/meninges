@@ -323,3 +323,14 @@ a{color:inherit;font-weight:650;text-underline-offset:.2em}
   .zone:has(.intro.avant){padding-bottom:4.5rem}
   .rue .logis,.rue~.sac .etiq,.indices button{scroll-margin-bottom:9rem}
 }
+/* Le pliage */
+.enonce-pli{display:flex;justify-content:center;align-items:flex-start;gap:.5rem;width:100%}.enonce-pli figure{margin:0;display:grid;justify-items:center;gap:.15rem;flex:0 1 9rem;min-width:0;width:clamp(4.6rem,19vh,9rem)}.enonce-pli figure:only-child{flex-basis:9.5rem;width:9.5rem}
+.enonce-pli figcaption{font-weight:650;font-size:.9rem;color:#4b4e70;text-align:center}.enonce-pli figure.grand{flex-basis:auto;width:min(17rem,38vh,100%)}.enonce-pli.depliage figure:not(.grand){flex-basis:10rem;width:10rem}
+.dessin{display:block;width:100%}.dessin svg{display:block;width:100%;height:auto}
+.dessin .papier{fill:#fff3cf;stroke:var(--encre);stroke-width:.14;stroke-linejoin:round}.dessin .ombre{fill:none;stroke:#b9bddb;stroke-width:.08;stroke-dasharray:.25 .25}
+.dessin .rabat{fill:#ffe08a;stroke:var(--encre);stroke-width:.08;fill-opacity:.85}.dessin .pli{stroke:var(--encre);stroke-width:.2;stroke-dasharray:.5 .3}
+.dessin .fleche{stroke:var(--non);stroke-width:.24;stroke-linecap:round}.dessin .tete{fill:var(--non)}.dessin .perce{fill:var(--encre)}
+.dessin .bloc{fill:#2f55e0;stroke:#fff;stroke-width:.09}
+.choixs.pli{grid-template-columns:repeat(4,minmax(0,11.5rem));gap:.7rem}.pli .choix{padding:.35rem;background:#fff;border:3px solid var(--trait)}.pli .choix:hover:not(:disabled){border-color:var(--encre);background:#fff}
+.pli .choix.ok{border-color:var(--ok);background:var(--ok)}.pli .choix.non{border-color:var(--non);background:var(--non)}.pli .choix.ok .figure,.pli .choix.non .figure{background:#fff;border-radius:.8rem}
+@media (max-width:560px){.choixs.pli{grid-template-columns:repeat(2,minmax(0,8.6rem));gap:.5rem}.enonce-pli{gap:.3rem}.enonce-pli figure:only-child{flex-basis:7.5rem;width:7.5rem}.enonce-pli.depliage{flex-wrap:wrap}.enonce-pli.depliage figure:not(.grand){flex-basis:8rem;width:8rem}}

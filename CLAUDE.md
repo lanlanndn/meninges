@@ -28,12 +28,12 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 | `tests/` | Tests automatiques et joueur simulé ; jamais chargés par le jeu |
 | `style.css` | Tous les styles ; polices locales `titre.woff2` et `texte.woff2` |
 
-## Les 15 jeux
+## Les 16 jeux
 
 - Mémoire : Le chemin, Aller-retour, Le palais, Les présentations, Déjà vu, Le carnet (mots d'espagnol, `MOTS`), L'atelier de mémoire (`memo`).
 - Vitesse : Coup d'œil.
 - Calcul : Le sprint, Le jongleur, L'atelier de calcul (`atelier`).
-- Logique : Et ensuite ?, La matrice, Les voisins, Les chances (probabilités en nombres de cas).
+- Logique : Et ensuite ?, La matrice, Les voisins, Les chances (probabilités en nombres de cas), Le pliage (feuille pliée et percée, figure tournée).
 
 ## Règles du jeu
 
@@ -46,7 +46,7 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 ### Séance et message du jour
 
 - Séance : `hier` (message précédent), `ancien` (message gardé, à 7 puis 30 jours), `mots` (quatre mots du Carnet à revoir, deux les jours `ancien`, si Le carnet n'est pas au programme), `message`, l'atelier du jour, deux jeux, `rappel`. Les trois premières étapes n'existent que s'il y a quelque chose à revoir.
-- `programme(date)` : l'atelier du jour en premier, `memo` et `atelier` en alternance ; puis un jeu de l'autre domaine et un de logique. Le choix dépend seulement de la date. Retour au plus tard : logique 7 jours, vitesse et calcul 6, mémoire 12.
+- `programme(date)` : l'atelier du jour en premier, `memo` et `atelier` en alternance ; puis un jeu de l'autre domaine et un de logique. Le choix dépend seulement de la date. Retour au plus tard : logique 5 jours, vitesse et calcul 6, mémoire 12.
 - Message du jour : sept modèles dans `unMessage`, un type différent chaque jour. Ajouter un modèle : 4 informations au départ, 6 au-dessus du niveau 3, 8 au-dessus du niveau 8, une question `cle` pour ce que `rep` révèle, et changer le modulo (premier avec 4, sinon les messages gardés seraient toujours du même type).
 - Un message est gardé longtemps tous les quatre jours au plus (`aGarder`), puis revu à 7 et 30 jours (`REVOIR`). `rep` sert à le reconnaître : jamais deux fois le même en cours.
 
@@ -60,7 +60,8 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 - Le chemin et Aller-retour : `planChemin` et `planChiffres` donnent les longueurs, toutes différentes d'un niveau à l'autre. `durci` compte 0,6 case ou un demi-chiffre par niveau, et un raté plus long que prévu à ce niveau garde 45 points (`RATE`) : dépasser son niveau ne fait jamais redescendre.
 - Les chances : `PLAN_CHANCES` donne, par niveau, les pourcentages possibles et l'écart minimal entre les réponses. Trois paliers : nombres donnés, à compter (le niveau 7 fait aussi compter l'autre groupe), de tête ; les nombres repartent plus simples à chaque palier. Les points dessinés aident jusqu'au niveau 5, puis viennent après la réponse. Une question ratée deux niveaux au-dessus du joueur garde 30 points.
 - Déjà vu : le fond jaune signale un oubli ; un appui à partir de là ne compte plus, sinon l'attendre donnait 100 points.
-- `BUDGET` limite la durée de Et ensuite ?, de La matrice et des Chances ; Les voisins a sa propre limite de temps. Le temps passé dans `expliquer` ne compte pas (`tempsJoue`) : écrire sa règle ne doit jamais coûter une question.
+- Le pliage : les trous viennent des symétries (`deplier`), jamais écrits à la main. Les quatre feuilles sont la bonne, la bonne avec un trou déplacé, et ces deux-là vues sur un autre axe (`SYMETRIES`) ; les quatre figures croisent deux formes et leur reflet. Ainsi les choix seuls ne disent rien : ne pas revenir à des leurres tous dérivés de la bonne réponse. `PLAN_FEUILLE` et `PLAN_FIGURE` : quinze couples différents. 30 secondes par manche (`TEMPS_PLI`).
+- `BUDGET` limite la durée de Et ensuite ?, de La matrice, des Chances et du Pliage ; Les voisins a sa propre limite de temps. Le temps passé dans `expliquer` ne compte pas (`tempsJoue`) : écrire sa règle ne doit jamais coûter une question.
 - Et ensuite ? : `regles` va de la plus simple à la plus difficile, et chaque niveau y prend une tranche différente. Ajouter une règle à sa place, puis revoir les tranches : deux niveaux de suite ne doivent jamais proposer les mêmes règles.
 - Les voisins : le nombre de possibilités ne baisse jamais d'un niveau au suivant. Aux niveaux 1 et 2, un indice donne directement une maison. Trois essais, annoncés ; revérifier la même réponse n'en coûte pas.
 - Bilan du mois tous les 28 jours : ne pas en faire un jeu, ne pas afficher les corrections, garder la difficulté fixe, sinon les bilans ne se comparent plus.
@@ -145,7 +146,7 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 
 ## Tester
 
-Avant chaque publication : `node tests/tester.mjs` (Node 22 et un navigateur Chromium, rien à installer, moins d’une minute). Il contrôle la syntaxe, les noms globaux en double, `sw.js`, les réponses devinables, les listes de mots, les 15 jeux aux niveaux 1, 8 et 15 sur ordinateur et téléphone (erreurs, débordements, texte caché), des séances entières et leur durée, les onglets, le bouton Retour et la pause. `tests/joueur.js` est le joueur simulé : un jeu qui utilise `p.joueur` directement doit y être ajouté (`agir`).
+Avant chaque publication : `node tests/tester.mjs` (Node 22 et un navigateur Chromium, rien à installer, moins d’une minute). Il contrôle la syntaxe, les noms globaux en double, `sw.js`, les réponses devinables, les listes de mots, les 16 jeux aux niveaux 1, 8 et 15 sur ordinateur et téléphone (erreurs, débordements, texte caché), des séances entières et leur durée, les onglets, le bouton Retour et la pause. `tests/joueur.js` est le joueur simulé : un jeu qui utilise `p.joueur` directement doit y être ajouté (`agir`).
 
 Un seul navigateur à la fois : six lancés ensemble ont saturé la mémoire du PC.
 

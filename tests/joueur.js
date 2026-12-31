@@ -28,7 +28,7 @@ window.simuler = (acc, lent) => {
   P.continuer = function (t = 'Continuer') { const b = h('button', { class: 'btn' }, t); this.zone.append(b); mesurer(); b.remove(); plus(4); return Promise.resolve(); };
   const choix = P.choix;
   P.choix = function (o, b, r, c) {
-    const q = this.consigneEl.textContent; plus(/grille/.test(q) ? 16 : /ensuite/.test(q) ? 12 : /chance/.test(q) ? 16 : /juste/.test(q) ? 3.5 : /plus simple/.test(q) ? 9 : 4);
+    const q = this.consigneEl.textContent; plus(/grille/.test(q) ? 16 : /ensuite/.test(q) ? 12 : /feuille|figure/.test(q) ? 14 : /chance/.test(q) ? 16 : /juste/.test(q) ? 3.5 : /plus simple/.test(q) ? 9 : 4);
     if (!o.includes(b)) throw new Error('bonne réponse absente : ' + q); if (new Set(o.map(x => JSON.stringify(x))).size < o.length) throw new Error('choix en double : ' + q);
     const pr = choix.call(this, o, b, r, c), i = ok() ? o.indexOf(b) : Math.floor(Math.random() * o.length), t = this.touches; st(() => { mesurer(); t({ key: String(i + 1), preventDefault() {} }); }, 0); return pr;
   };

@@ -917,6 +917,185 @@ async function jeuChances(p, n) {
   return { score: moyenne(scores), detail: `Situations bien jugées : ${scores.filter(s => s >= 50).length} ${surTotal(scores, T)}`, durci: ry.durci(), tech: plusFrequent(rates) };
 }
 
+/* Le pliage : deux sortes de manches en alternance, une feuille pliée puis percée, et une figure tournée.
+   La feuille va de 0 à 8. Les trous sont calculés par symétrie, jamais écrits à la main. */
+const AXES = { v: [1, 0], h: [0, 1], d: [1, -1], a: [1, 1] };
+const ecartDroite = ([a, b, c], [x, y]) => a * x + b * y - c;
+const miroir = (l, [x, y]) => { const k = 2 * ecartDroite(l, [x, y]) / (l[0] * l[0] + l[1] * l[1]); return [x - k * l[0], y - k * l[1]]; };
+/* La partie d'un polygone du côté `cote` d'une droite, sans sommets en double ni alignés. */
+function couper(poly, l, cote) {
+  const out = [];
+  poly.forEach((p, i) => {
+    const q = poly[(i + 1) % poly.length], a = cote * ecartDroite(l, p), b = cote * ecartDroite(l, q);
+    if (a <= 0) out.push(p);
+    if (a * b < 0) out.push([p[0] + (q[0] - p[0]) * a / (a - b), p[1] + (q[1] - p[1]) * a / (a - b)]);
+  });
+  const net = out.filter((p, i) => Math.hypot(p[0] - out[(i + 1) % out.length][0], p[1] - out[(i + 1) % out.length][1]) > 1e-6);
+  return net.filter((p, i) => { const q = net[(i + net.length - 1) % net.length], r = net[(i + 1) % net.length]; return Math.abs((p[0] - q[0]) * (r[1] - p[1]) - (p[1] - q[1]) * (r[0] - p[0])) > 1e-6; });
+}
+/* Un pli n'est possible que sur un axe de symétrie de la feuille pliée : une moitié tombe alors exactement sur l'autre. */
+function plisPossibles(poly) {
+  const c = [0, 1].map(k => poly.reduce((s, p) => s + p[k], 0) / poly.length);
+  return Object.entries(AXES).map(([t, [a, b]]) => ({ t, l: [a, b, a * c[0] + b * c[1]] }))
+    .filter(({ l }) => poly.every(p => { const m = miroir(l, p); return poly.some(q => Math.hypot(m[0] - q[0], m[1] - q[1]) < 1e-6); }));
+}
+/* Les endroits où percer : sur la grille, et franchement à l'intérieur de la feuille pliée. */
+function percables(poly, pas) {
+  const sens = Math.sign(poly.reduce((s, p, i) => { const q = poly[(i + 1) % poly.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)), out = [];
+  for (let y = pas / 2; y < 8; y += pas) for (let x = pas / 2; x < 8; x += pas)
+    if (poly.every((p, i) => { const q = poly[(i + 1) % poly.length]; return sens * ((q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0])) / Math.hypot(q[0] - p[0], q[1] - p[1]) > .45; })) out.push([x, y]);
+  return out;
+}
+/* etapes[i] : les trous après avoir défait i plis. */
+const deplier = (plis, trous) => plis.reduceRight((t, pli) => [...t, [...t.at(-1), ...t.at(-1).map(p => miroir(pli.l, p))]], [trous]);
+const clePoints = t => t.map(p => p.map(v => Math.round(v * 2) / 2).join()).sort().join(' ');
+/* Les symétries du carré qui sont leur propre inverse : un leurre vaut la bonne feuille vue « sur le mauvais axe ». */
+const SYMETRIES = [([x, y]) => [8 - x, y], ([x, y]) => [x, 8 - y], ([x, y]) => [y, x], ([x, y]) => [8 - y, 8 - x], ([x, y]) => [8 - x, 8 - y]];
+/* Par niveau : plis, trous percés, grille (2 = 4 × 4, 1 = 8 × 8), diagonales (0 jamais, 1 permises, 2 exigées), deux plis qui se croisent. */
+const PLAN_FEUILLE = [, [1, 1, 2, 0], [1, 2, 2, 0], [1, 2, 1, 0], [2, 1, 1, 0, true], [2, 1, 1, 0], [2, 2, 1, 0], [2, 1, 1, 2], [2, 2, 1, 2], [3, 1, 1, 0], [3, 2, 1, 0], [3, 1, 1, 2], [3, 2, 1, 1], [3, 2, 1, 2], [3, 2, 1, 2], [3, 2, 1, 2]];
+function feuille(n) {
+  const [nb, k, pas, diag, croises] = PLAN_FEUILLE[n];
+  for (;;) {
+    let poly = [[0, 0], [8, 0], [8, 8], [0, 8]]; const plis = [];
+    for (let i = 0; i < nb; i++) {
+      const l = plisPossibles(poly).filter(x => (diag || 'vh'.includes(x.t)) && !(croises && i && x.t === plis[0].t));
+      if (!l.length) break;
+      const pli = { ...pioche(l), cote: pioche([1, -1]), avant: poly }; poly = couper(poly, pli.l, pli.cote); plis.push(pli);
+    }
+    const libres = percables(poly, pas);
+    if (plis.length < nb || libres.length < k + 1 || (diag === 2 && !plis.some(x => 'da'.includes(x.t)))) continue;
+    const q = tirer(libres, k);
+    /* L'erreur de position : un trou placé à sa place dans un miroir de la feuille pliée, sinon ailleurs. */
+    const i = rnd(0, k - 1), dehors = libres.filter(p => !q.some(x => clePoints([x]) === clePoints([p]))), axes = plisPossibles(poly).map(x => miroir(x.l, q[i])).filter(m => dehors.some(p => clePoints([p]) === clePoints([m])));
+    const faux = q.map((p, j) => j === i ? (axes.length && Math.random() < .7 ? pioche(axes) : pioche(dehors)) : p);
+    const bon = deplier(plis, q).at(-1), autre = deplier(plis, faux).at(-1);
+    if ([...bon, ...autre].some(([x, y]) => (x < 1 || x > 7) && (y < 1 || y > 7) && pas === 1)) continue;
+    for (const s of melange(SYMETRIES)) {
+      const t = [bon, autre, bon.map(s), autre.map(s)];
+      if (new Set(t.map(clePoints)).size === 4) { const o = t.map(trous => ({ trous })); return { type: 'feuille', plis, q, poly, pas, bon: o[0], o: melange(o) }; }
+    }
+  }
+}
+
+/* La figure tournée : des carrés collés, ni égaux à leur reflet ni à eux-mêmes après un tour partiel. */
+const normer = f => { const x = Math.min(...f.map(p => p[0])), y = Math.min(...f.map(p => p[1])); return f.map(p => `${p[0] - x},${p[1] - y}`).sort().join(' '); };
+const tours = f => [0, 1, 2, 3].map(() => normer(f = f.map(([x, y]) => [-y, x])));
+const refleter = f => f.map(([x, y]) => [-x, y]);
+const formeDe = f => tours(f).sort()[0];
+const chirale = f => new Set(tours(f)).size === 4 && formeDe(f) !== formeDe(refleter(f));
+const voisinesDe = f => f.flatMap(([x, y]) => [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]).filter(([x, y]) => !f.some(p => p[0] === x && p[1] === y));
+const dUnBloc = f => { const vu = [f[0]]; for (const [x, y] of vu) for (const p of f) if (Math.abs(p[0] - x) + Math.abs(p[1] - y) === 1 && !vu.includes(p)) vu.push(p); return vu.length === f.length; };
+/* Par niveau : nombre de carrés, pas des angles (un angle « simple » est un quart de tour). */
+const PLAN_FIGURE = [, [5, 90, [90, 270]], [5, 90], [6, 90], [6, 90, [90, 180, 270]], [6, 45], [7, 90], [7, 45], [7, 30], [7, 15], [8, 30], [8, 15], [8, 5], [9, 15], [9, 5], [10, 5]];
+function figureTournee(n) {
+  const [nb, pasAngle, liste] = PLAN_FIGURE[n], angles = liste || Array.from({ length: 360 / pasAngle - 1 }, (_, i) => (i + 1) * pasAngle).filter(a => a >= 15 && a <= 345);
+  for (;;) {
+    let f = [[0, 0]]; while (f.length < nb) f.push(pioche(voisinesDe(f)));
+    if (!chirale(f)) continue;
+    /* La fausse piste : la même figure avec un carré déplacé. */
+    let g = null;
+    for (let i = 0; i < 40 && !g; i++) { const oter = rnd(0, nb - 1), reste = f.filter((_, j) => j !== oter); if (!dUnBloc(reste)) continue; const x = [...reste, pioche(voisinesDe(reste))]; if (chirale(x) && ![formeDe(f), formeDe(refleter(f))].includes(formeDe(x))) g = x; }
+    if (!g) continue;
+    /* Au hasard laquelle est montrée, et dans quel sens : les quatre choix seuls ne disent rien. */
+    let [s, autre] = Math.random() < .5 ? [f, g] : [g, f]; if (Math.random() < .5) [s, autre] = [refleter(s), refleter(autre)];
+    const o = [s, refleter(s), autre, refleter(autre)].map(cases => ({ cases, a: pioche(angles) }));
+    return { type: 'figure', f: s, bon: o[0], o: melange(o) };
+  }
+}
+
+/* ---------- dessins et descriptions du pliage ---------- */
+const svgPli = (vb, contenu, label, cls = '') => { const e = h('span', label ? { class: 'dessin ' + cls, role: 'img', 'aria-label': label } : { class: 'dessin ' + cls, 'aria-hidden': 'true' }); e.innerHTML = `<svg viewBox="${vb}" aria-hidden="true">${contenu}</svg>`; return e; };
+const points = poly => poly.map(p => p.join()).join(' ');
+const AUTOCOLLANTS = [['etoile', .42, .42], ['coeur', 7.58, .42], ['fleur', .42, 7.58], ['lune', 7.58, 7.58]];
+const dansFeuille = (poly, x, y) => { const s = poly.map((p, i) => { const q = poly[(i + 1) % poly.length]; return (q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0]); }); return s.every(v => v > 0) || s.every(v => v < 0); };
+const papier = (poly, cls = 'papier') => `<polygon class="${cls}" points="${points(poly)}"/>`;
+const gommettesDe = poly => AUTOCOLLANTS.filter(([, x, y]) => dansFeuille(poly, x, y)).map(([f, x, y]) => `<g transform="translate(${x - .32} ${y - .32}) scale(.0064)" fill="${FORMES[f][2]}">${FORMES[f][1]}</g>`).join('');
+const percer = (trous, pas) => trous.map(([x, y]) => `<circle class="perce" cx="${x}" cy="${y}" r="${pas === 2 ? .55 : .34}"/>`).join('');
+const VUE_FEUILLE = '-.25 -.25 8.5 8.5', CARRE = [[0, 0], [8, 0], [8, 8], [0, 8]];
+const enSerie = t => t.length < 2 ? t.join('') : `${t.slice(0, -1).join(', ')} et ${t.at(-1)}`;
+function direTrous(trous, pas) {
+  const lignes = {}; for (const [x, y] of trous) (lignes[Math.round((y - pas / 2) / pas) + 1] ||= []).push(Math.round((x - pas / 2) / pas) + 1);
+  return `${trous.length} trou${trous.length > 1 ? 's' : ''}, grille de ${8 / pas} sur ${8 / pas}. ${Object.entries(lignes).map(([l, c]) => `Ligne ${l} : colonne${c.length > 1 ? 's' : ''} ${enSerie(c.sort((a, b) => a - b))}`).join('. ')}.`;
+}
+/* Le côté qui se replie, en mots. */
+function direPli({ t, l, cote }) {
+  const [x, y] = [l[0] * cote, l[1] * cote], cot = [y > 0 ? 'en bas' : y < 0 ? 'en haut' : '', x > 0 ? 'à droite' : x < 0 ? 'à gauche' : ''].filter(Boolean).join(' ');
+  return `la partie ${cot} passe derrière${'da'.includes(t) ? ', le long d’une diagonale' : ''}`;
+}
+/* Une étape de pliage : la partie qui va passer derrière, le pli en pointillé et le sens. */
+function vuePli(pli) {
+  const part = couper(pli.avant, pli.l, -pli.cote), reste = couper(pli.avant, pli.l, pli.cote), c = [0, 1].map(k => part.reduce((s, p) => s + p[k], 0) / part.length), m = miroir(pli.l, c);
+  const bord = part.filter(p => Math.abs(ecartDroite(pli.l, p)) < 1e-6), d = [0, 1].map(k => m[k] - c[k]), u = d.map(v => v / Math.hypot(...d)), tete = [m, [m[0] - u[0] * .9 - u[1] * .55, m[1] - u[1] * .9 + u[0] * .55], [m[0] - u[0] * .9 + u[1] * .55, m[1] - u[1] * .9 - u[0] * .55]];
+  return svgPli(VUE_FEUILLE, papier(CARRE, 'ombre') + papier(reste) + gommettesDe(pli.avant) + papier(part, 'rabat') + `<line class="pli" x1="${bord[0][0]}" y1="${bord[0][1]}" x2="${bord[1][0]}" y2="${bord[1][1]}"/><line class="fleche" x1="${c[0]}" y1="${c[1]}" x2="${m[0]}" y2="${m[1]}"/><polygon class="tete" points="${points(tete)}"/>`);
+}
+const vuePercee = x => svgPli(VUE_FEUILLE, papier(CARRE, 'ombre') + papier(x.poly) + gommettesDe(x.poly) + percer(x.q, x.pas));
+const vueDepliee = (trous, pas, label) => svgPli(VUE_FEUILLE, papier(CARRE) + gommettesDe(CARRE) + percer(trous, pas), label);
+const centre = f => [0, 1].map(k => f.reduce((s, p) => s + p[k], 0) / f.length);
+const rayon = f => { const c = centre(f); return Math.max(...f.map(p => Math.hypot(p[0] - c[0], p[1] - c[1]))) + .75; };
+const carres = f => { const c = centre(f); return f.map(([x, y]) => `<rect class="bloc" x="${x - c[0] - .5}" y="${y - c[1] - .5}" width="1" height="1" rx=".12"/>`).join(''); };
+function direFigure(f, a) {
+  const c = centre(f), r = a * Math.PI / 180, l = f.map(([x, y]) => { const u = x - c[0], v = y - c[1], X = u * Math.cos(r) - v * Math.sin(r), Y = u * Math.sin(r) + v * Math.cos(r), d = Math.hypot(X, Y), heure = (Math.round(Math.atan2(X, -Y) / (Math.PI / 6)) + 12) % 12 || 12; return [d < .5 ? 0 : heure, d < .5 ? 'un au centre' : `à ${heure} h, ${d < 1.4 ? 'près' : 'loin'}`]; });
+  return `${f.length} carrés collés, vus depuis le milieu de la figure : ${l.sort((x, y) => x[0] - y[0]).map(x => x[1]).join(' ; ')}.`;
+}
+const vueFigure = (f, a, R, label) => svgPli(`${-R} ${-R} ${2 * R} ${2 * R}`, `<g transform="rotate(${a})">${carres(f)}</g>`, label, 'figure');
+const etapeVue = (vue, texte) => h('figure', {}, vue, h('figcaption', {}, texte));
+
+/* Après la réponse : la feuille se déplie, un pli après l'autre, ou la figure tourne. Mouvement réduit : des étapes fixes. */
+const sansMouvement = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+async function montrerDepliage(p, x, boite) {
+  const etapes = deplier(x.plis, x.q), nb = x.plis.length, feuilleA = i => i < nb ? x.plis[nb - 1 - i].avant : null, forme = i => i ? feuilleA(i - 1) : x.poly;
+  const fixe = i => svgPli(VUE_FEUILLE, papier(CARRE, 'ombre') + papier(forme(i)) + gommettesDe(forme(i)) + percer(etapes[i], x.pas), direTrous(etapes[i], x.pas));
+  if (sansMouvement()) return vider(boite, etapes.map((_, i) => etapeVue(fixe(i), i ? `Pli ${nb - i + 1} défait` : 'Percée')));
+  const texte = h('figcaption', {}, 'Percée'), cadre = h('figure', { class: 'grand' }, fixe(0), texte); vider(boite, cadre);
+  for (let i = 1; i <= nb; i++) {
+    await p.attendre(500);
+    const pli = x.plis[nb - i], rabat = couper(pli.avant, pli.l, -pli.cote), nouveaux = etapes[i].slice(etapes[i - 1].length);
+    const vue = svgPli(VUE_FEUILLE, papier(CARRE, 'ombre') + papier(forme(i - 1)) + gommettesDe(forme(i - 1)) + percer(etapes[i - 1], x.pas) + `<g class="volet">${papier(rabat)}${gommettesDe(rabat)}${percer(nouveaux, x.pas)}</g>`, direTrous(etapes[i], x.pas));
+    const [a, b, c] = pli.l, o = [a, b].map(v => v * c / (a * a + b * b)), angle = Math.atan2(a, -b) * 180 / Math.PI, etat = s => ({ transform: `translate(${o[0]}px, ${o[1]}px) rotate(${angle}deg) scale(1, ${s}) rotate(${-angle}deg) translate(${-o[0]}px, ${-o[1]}px)` });
+    cadre.firstChild.replaceWith(vue); texte.textContent = `Pli ${nb - i + 1} défait`;
+    vue.querySelector('.volet').animate([etat(-1), etat(1)], { duration: 550, easing: 'ease-in-out', fill: 'both' });
+    await p.attendre(600);
+  }
+}
+async function montrerRotation(p, x, R, boite) {
+  const { f, bon: { a } } = x, court = a > 180 ? a - 360 : a;
+  if (sansMouvement()) return vider(boite, [[0, 'Au départ'], [court / 2, 'À mi-chemin'], [a, 'La réponse']].map(([v, t]) => etapeVue(vueFigure(f, v, R, direFigure(f, v)), t)));
+  const vue = vueFigure(f, a, R, direFigure(f, a)); vider(boite, h('figure', { class: 'grand' }, vue, h('figcaption', {}, 'La même figure, tournée')));
+  vue.querySelector('g').animate([{ transform: 'rotate(0deg)' }, { transform: `rotate(${court}deg)` }], { duration: 1100, easing: 'ease-in-out', fill: 'both' });
+  await p.attendre(1300);
+}
+
+const TEMPS_PLI = 30000;
+async function jeuPliage(p, n) {
+  const scores = [], debut = horloge(); p.manches(5); const ry = rythme('pliage');
+  for (let m = 0; m < 5 && (m < 3 || tempsJoue(p, debut) < BUDGET); m++) {
+    const k = ry.niveau(), papiers = m % 2 === 0;
+    const x = papiers ? p.inedit(() => feuille(k), v => [clePoints(v.bon.trous), v.plis.map(y => y.t + y.cote).join() + clePoints(v.q)])
+      : p.inedit(() => figureTournee(k), v => [formeDe(v.f), normer(v.f) + v.bon.a]);
+    const R = papiers ? 0 : Math.max(...x.o.map(o => rayon(o.cases)));
+    p.solution = x.bon; p.consigne(papiers ? 'Une fois dépliée, à quoi ressemble la feuille ?' : 'Quelle figure est la même, seulement tournée ?');
+    const enonceVu = h('div', { class: 'enonce-pli' }, papiers ? [x.plis.map((pli, i) => etapeVue(vuePli(pli), [`Pli ${i + 1}`, h('span', { class: 'sr' }, ` : ${direPli(pli)}.`)])), etapeVue(vuePercee(x), ['Percée', h('span', { class: 'sr' }, ` : ${direTrous(x.q, x.pas)}`)])]
+      : etapeVue(vueFigure(x.f, 0, R, direFigure(x.f, 0)), 'Au départ'));
+    vider(p.zone, enonceVu);
+    const rendu = o => { const nom = `Réponse ${x.o.indexOf(o) + 1}. `; return papiers ? vueDepliee(o.trous, x.pas, nom + direTrous(o.trous, x.pas)) : vueFigure(o.cases, o.a, R, nom + direFigure(o.cases, o.a)); };
+    let arreter; p.jauger(TEMPS_PLI);
+    const fini = new Promise(r => { arreter = p.minuteur(TEMPS_PLI, () => r(null)); });
+    const att = p.choix(x.o, x.bon, rendu, 'pli'), ind = proposerIndice(p, papiers ? 'Défais d’abord le dernier pli : chaque trou a son jumeau de l’autre côté, à la même distance.' : 'Suis un seul carré, le plus à l’écart. Après la rotation, ses voisins restent du même côté.');
+    const r = await Promise.race([att, fini]), ok = r === x.bon, sc = !ok ? 0 : ind.vu ? AVEC_INDICE : 100;
+    arreter(); p.jaugeEl.className = 'jauge'; ind.fermer(); scores.push(sc); p.manche(sc); ry.noter(sc);
+    const boite = p.zone.querySelector('.choixs');
+    if (!r) { p.touches = null; boite.classList.add('fait'); [...boite.children].forEach((b, i) => { b.disabled = true; if (x.o[i] === x.bon) b.classList.add('ok'); }); }
+    ok ? son.bon() : son.faux(); await p.attendre(900);
+    boite.remove(); enonceVu.className = 'enonce-pli depliage';
+    p.consigne(ok ? 'Exact !' : r ? 'La bonne réponse, pas à pas' : 'Temps écoulé : voici la réponse');
+    annonce(p.consigneEl.textContent);
+    await (papiers ? montrerDepliage(p, x, enonceVu) : montrerRotation(p, x, R, enonceVu));
+    await p.continuer();
+  }
+  const justes = scores.filter(Boolean).length;
+  return { score: moyenne(scores), detail: `${justes} bonne${justes > 1 ? 's' : ''} réponse${justes > 1 ? 's' : ''} ${surTotal(scores, 5)}`, durci: ry.durci() };
+}
+
 /* ================= CATALOGUE ================= */
 const DOMAINES = { memoire: ['Mémoire', C.bleu, 'rond'], vitesse: ['Vitesse', '#7443c9', 'etoile'], calcul: ['Calcul', '#d23a26', 'triangle'], logique: ['Logique', '#0b7f48', 'carre'] };
 /* unite : [ce que mesure la courbe, sens du progrès (1 = plus haut, -1 = plus bas), unité].
@@ -935,6 +1114,7 @@ const JEUX = {
   atelier: { nom: 'L’atelier de calcul', d: 'calcul', f: 'fleur', c: C.bleu, unite: ['Techniques déjà réussies', 1, 'techniques'], regle: 'Apprends une technique de calcul mental sur un exemple, puis sers-t’en au bon moment.', jouer: jeuAtelier },
   suite: { nom: 'Et ensuite ?', d: 'logique', f: 'goutte', c: C.vert, regle: 'Une suite de nombres, de lettres ou de gommettes suit une règle. Trouve ce qui vient après. De 3 à 6 suites, selon ton rythme.', jouer: jeuSuite },
   matrice: { nom: 'La matrice', d: 'logique', f: 'carre', c: C.violet, regle: 'Forme, couleur, nombre : chacun suit sa propre règle dans la grille. Trouve la case manquante. De 3 à 5 grilles, selon ton rythme.', jouer: jeuMatrice },
+  pliage: { nom: 'Le pliage', d: 'logique', f: 'triangle', c: C.cyan, regle: 'Une feuille est pliée puis percée, ou une figure est tournée : retrouve le bon résultat parmi quatre. De 3 à 5 manches, selon ton rythme.', points: '30 secondes par manche.', jouer: jeuPliage },
   voisins: { nom: 'Les voisins', d: 'logique', f: 'coeur', c: C.rouge, regle: 'Lis les indices et trouve qui habite dans quelle maison. Touche un indice pour le barrer.', jouer: jeuVoisins },
   chances: { nom: 'Les chances', d: 'logique', f: 'lune', c: C.orange, regle: 'Une alarme sonne : faut-il y croire ? Compte les cas pour trouver la vraie chance. De 2 à 4 situations, selon ton rythme.', points: 'Bonne réponse : 100 points, moins 15 par nombre mal compté. Sinon, 30 au plus.', jouer: jeuChances },
 };
@@ -942,10 +1122,10 @@ const parDomaine = d => Object.keys(JEUX).filter(k => JEUX[k].d === d);
 
 /* Programme du jour, fixe pour une date : l'atelier du jour d'abord, puis deux jeux.
    L'atelier alterne mémoire et calcul ; l'autre domaine fournit alors un jeu, et la logique le dernier.
-   Les jeux de logique reviennent en sept jours au plus, ceux de vitesse et de calcul en six, ceux de mémoire en douze. */
+   Les jeux de logique reviennent tous les cinq jours, ceux de vitesse et de calcul en six, ceux de mémoire en douze. */
 function programme(cle) {
-  const j = numeroJour(cle), M = ['carnet', 'chemin', 'visages', 'chiffres', 'palais', 'deja'], V = ['coup', 'sprint', 'jongleur'], L = ['suite', 'chances', 'voisins', 'matrice'];
-  const k = Math.floor(j / 2), l = L[(j + Math.floor(j / 4)) % 4];
+  const j = numeroJour(cle), M = ['carnet', 'chemin', 'visages', 'chiffres', 'palais', 'deja'], V = ['coup', 'sprint', 'jongleur'], L = ['suite', 'chances', 'voisins', 'matrice', 'pliage'];
+  const k = Math.floor(j / 2), l = L[(j + 4) % 5];
   return j % 2 ? ['atelier', M[k % 6], l] : ['memo', V[k % 3], l];
 }
 
@@ -960,6 +1140,7 @@ const REF = {
   karpicke: ['Karpicke et Roediger, 2008', '10.1126/science.1152408'], cepeda2: ['Cepeda et al., 2008', '10.1111/j.1467-9280.2008.02209.x'], rowland: ['Rowland, 2014', '10.1037/a0037559'], bisra: ['Bisra et al., 2018', '10.1007/s10648-018-9434-x'], delazer: ['Delazer et al., 2003', '10.1016/j.cogbrainres.2003.09.005'],
   barbieri: ['Barbieri et al., 2023', '10.1007/s10648-023-09745-1'], caviola: ['Caviola et al., 2016', '10.1016/j.actpsy.2016.10.005'], nemeth: ['Nemeth et al., 2019', '10.3389/fpsyg.2019.00086'],
   sedlmeier: ['Sedlmeier et Gigerenzer, 2001', '10.1037/0096-3445.130.3.380'], mcdowell: ['McDowell et Jacobs, 2017', '10.1037/bul0000126'],
+  uttal: ['Uttal et al., 2013', '10.1037/a0028446'], wright: ['Wright et al., 2008', '10.3758/pbr.15.4.763'],
   woods: ['Woods et al., 2011', '10.1080/13803395.2010.493149'], wilson: ['Wilson et al., 2019', '10.1038/s41467-019-12552-4'],
 };
 /* nom : la méthode, telle que les chercheurs l'appellent. court : affiché avant de jouer. texte : page Science. */
@@ -967,6 +1148,7 @@ const SCIENCE = {
   message: { n: 3, nom: 'Test différé et rappel espacé', texte: 'Se tester aide à retenir bien plus longtemps que relire, et espacer les rappels renforce l’effet. C’est pourquoi le message revient en fin de séance, puis à la séance suivante.', refs: ['roediger', 'cepeda'] },
   coup: { n: 3, nom: 'Vitesse de traitement', court: 'Adapté de l’entraînement à la vitesse visuelle, testé dans 17 essais contrôlés.', texte: 'L’entraînement à la vitesse visuelle a été testé dans 17 essais contrôlés, avec des effets sur la vie quotidienne. Après 20 ans, le groupe qui avait suivi des séances de rappel avait environ 25 % de risque en moins d’être diagnostiqué d’une démence ; sans ces rappels, aucun effet. Participants âgés, et une partie des chercheurs a un intérêt financier dans la méthode.', refs: ['edwards', 'coe'] },
   suite: { n: 3, nom: 'Raisonnement inductif', court: 'Compléter des suites : le cœur de l’entraînement au raisonnement de l’étude ACTIVE, avec un gain encore mesurable dix ans après.', texte: 'Compléter des suites est au cœur de l’entraînement au raisonnement de l’étude ACTIVE. Le gain sur le raisonnement était encore mesurable dix ans après. Participants âgés.', refs: ['rebok'] },
+  pliage: { n: 3, nom: 'Entraînement spatial', court: 'Les capacités spatiales progressent avec l’entraînement : méta-analyse de 217 études.', texte: 'Une méta-analyse de 217 études trouve un effet moyen de l’entraînement spatial (0,47), qui s’étend à d’autres tâches spatiales non travaillées. Dans une étude, 21 jours de pratique du pliage mental ou de la rotation ont aussi fait progresser sur l’autre exercice, mais avec 31 personnes seulement. Attends des progrès sur les tâches spatiales, rien de promis au-delà.', refs: ['uttal', 'wright'] },
   carnet: { n: 3, nom: 'Rappel actif espacé', court: 'Retrouver un mot de mémoire, encore et encore, le fixe bien mieux que le relire : étude parue dans Science en 2008.', texte: 'Pour du vocabulaire étranger, se tester à répétition a eu un grand effet sur le souvenir à long terme, alors que relire un mot déjà su n’en avait aucun. Une autre étude, sur plus de 1 350 personnes, montre l’intérêt d’espacer les révisions. Ce que tu retiens, ce sont ces mots : la mémoire en général n’en devient pas meilleure.', refs: ['karpicke', 'cepeda2'] },
   chances: { n: 2, nom: 'Raisonnement en fréquences', court: 'Compter des cas au lieu de manier des pourcentages : moins de deux heures d’entraînement ont suffi, avec un effet durable.', texte: 'Deux études ont entraîné des personnes à traduire des pourcentages en nombres de cas. Elles ont mieux appris et mieux retenu qu’avec une formule, et s’en sont servies sur des problèmes nouveaux. Une méta-analyse de 35 articles confirme que ce format aide, même si beaucoup de gens se trompent encore.', refs: ['sedlmeier', 'mcdowell'] },
   atelier: { n: 2, nom: 'Exemples résolus et stratégies', court: 'Étudier un exemple résolu avant de s’exercer aide en mathématiques : effet moyen dans une méta-analyse de 2023.', texte: 'Tu étudies un exemple résolu, tu refais les étapes, puis tu mélanges les techniques. Les exemples résolus ont un effet moyen en mathématiques. Dans un essai auprès de 220 élèves, apprendre des stratégies a surtout aidé les plus jeunes, jusque sur des soustractions non travaillées. Dans un autre, 236 élèves ont appris à choisir leur méthode avec des exercices mélangés. Ces deux essais portent sur des enfants ; la méta-analyse va de l’école primaire à l’université.', refs: ['barbieri', 'caviola', 'nemeth'] },

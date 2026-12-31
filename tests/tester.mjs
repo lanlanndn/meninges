@@ -335,8 +335,80 @@ async function souvenirs() {
   /* Aucune liste ne recouvre un bouton, à chaque technique, au plus haut niveau. */
   for (const [l, ht] of [[1366, 768], [375, 667]]) { const q = await simule(1, 1, l, ht); await q.dire(async () => { for (const t in MEMO) { const f = choisirAtelier; choisirAtelier = () => t; for (const n of [3, 15]) await jouerPartie('memo', n); choisirAtelier = f; } }); const d = await q.dire(() => [...DEBORDE]); verif(!d.length && !q.erreurs.length, `L’atelier de mémoire, ${l} px : les 12 techniques, boutons libres`, [...d, ...q.erreurs].slice(0, 4).join(' ; ')); }
 }
+/* ---------- 10. Le pliage ---------- */
+async function pliage() {
+  const p = await ouvrir(375, 667), somme = {}, erreurs = new Set();
+  /* Un appel par niveau : les quinze d'un coup dépassent le délai d'une évaluation. */
+  for (let niv = 1; niv <= 15; niv++) { const x = await p.dire(n => {
+    const N = 400, fautes = new Set(), taux = {}, cle = t => clePoints(t);
+    const note = (nom, o, bon, f) => { const v = o.map(f), m = Math.max(...v), c = o.filter((x, i) => v[i] === m), z = taux[nom] ||= [0, 0]; z[1]++; if (c.includes(bon)) z[0] += 1 / c.length; };
+    for (let i = 0; i < N; i++) {
+      const x = feuille(n), [nb, k, pas] = PLAN_FEUILLE[n];
+      /* Juge indépendant : on plie chaque point de la feuille ouverte et on regarde s'il tombe sous l'emporte-pièce. */
+      const perces = new Set(x.q.map(y => cle([y]))), vrai = [];
+      for (let a = pas / 2; a < 8; a += pas) for (let b = pas / 2; b < 8; b += pas) { let z = [a, b]; for (const l of x.plis) if (l.cote * ecartDroite(l.l, z) > 1e-6) z = miroir(l.l, z); if (perces.has(cle([z]))) vrai.push([a, b]); }
+      if (x.o.filter(o => cle(o.trous) === cle(vrai)).length !== 1 || cle(x.bon.trous) !== cle(vrai)) fautes.add(`feuille ${n} : bonne réponse fausse ou double`);
+      if (new Set(x.o.map(o => cle(o.trous))).size !== 4) fautes.add(`feuille ${n} : choix en double`);
+      if (x.plis.length !== nb || vrai.length !== k * 2 ** nb || x.o.some(o => o.trous.length !== vrai.length || new Set(o.trous.map(y => cle([y]))).size !== vrai.length)) fautes.add(`feuille ${n} : nombre de plis ou de trous`);
+      const commun = o => x.o.reduce((s, a) => s + a.trous.filter(y => o.trous.some(z => cle([y]) === cle([z]))).length, 0);
+      const sym = o => SYMETRIES.filter(f => cle(o.trous.map(f)) === cle(o.trous)).length, haut = o => o.trous.reduce((s, y) => s + y[1], 0), gauche = o => o.trous.reduce((s, y) => s + y[0], 0), serre = o => o.trous.reduce((s, y) => s + Math.hypot(y[0] - 4, y[1] - 4), 0);
+      for (const [nom, f] of Object.entries({ 'le plus ressemblant': commun, 'le moins ressemblant': o => -commun(o), 'le plus symétrique': sym, 'le moins symétrique': o => -sym(o), 'le plus haut': o => -haut(o), 'le plus à gauche': o => -gauche(o), 'le plus au centre': o => -serre(o), 'le plus au bord': serre })) note(`feuille, ${nom}`, x.o, x.bon, f);
+      const y = figureTournee(n), formes = y.o.map(o => formeDe(o.cases));
+      if (y.o.filter(o => normer(o.cases) === normer(y.f)).length !== 1 || normer(y.bon.cases) !== normer(y.f)) fautes.add(`figure ${n} : bonne réponse fausse ou double`);
+      if (new Set(formes).size !== 4) fautes.add(`figure ${n} : deux choix superposables`);
+      if (y.o.some(o => !chirale(o.cases) || !dUnBloc(o.cases) || o.cases.length !== PLAN_FIGURE[n][0] || !(o.a % 360))) fautes.add(`figure ${n} : figure symétrique, coupée ou non tournée`);
+      const etendue = o => rayon(o.cases), voisins = o => o.cases.reduce((s, a) => s + o.cases.filter(b => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) === 1).length, 0);
+      for (const [nom, f] of Object.entries({ 'la plus compacte': o => -etendue(o), 'la plus étendue': etendue, 'la plus soudée': voisins, 'la moins soudée': o => -voisins(o), 'le petit angle': o => -Math.min(o.a, 360 - o.a), 'le grand angle': o => Math.min(o.a, 360 - o.a) })) note(`figure, ${nom}`, y.o, y.bon, f);
+    }
+    return { fautes: [...fautes], taux };
+  }, niv); x.fautes.forEach(y => erreurs.add(y)); for (const [k, [b, c]] of Object.entries(x.taux)) { const z = somme[k] ||= [0, 0]; z[0] += b; z[1] += c; } }
+  const r = await p.dire(() => ({ plans: new Set(PLAN_FEUILLE.slice(1).map((x, i) => JSON.stringify([x, PLAN_FIGURE[i + 1]]))).size, premier: feuille(1).plis.length === 1 && feuille(1).q.length === 1 }));
+  r.fautes = [...erreurs].slice(0, 5); r.taux = Object.entries(somme).map(([a, [b, c]]) => [a, Math.round(b / c * 100)]).sort((a, b) => b[1] - a[1]);
+  verif(!r.fautes.length, 'Le pliage : 400 énigmes de chaque sorte par niveau, une seule bonne réponse', r.fautes.join(' ; '));
+  verif(r.taux[0][1] <= 32, 'Le pliage : la réponse ne se devine pas en comparant les choix (32 % au plus)', r.taux.slice(0, 3).map(x => `${x[0]} ${x[1]} %`).join(' ; '));
+  verif(r.plans === 15 && r.premier, 'Le pliage : quinze niveaux différents, un pli et un trou au premier', `${r.plans} réglages`);
+
+  /* De vraies parties : rien ne revient, les deux sortes alternent, et même lentement on tient en deux minutes et demie. */
+  const q = await simule(.85, 1), s = await q.dire(async () => {
+    const choix = Partie.prototype.choix, vus = []; let fautes = 0;
+    Partie.prototype.choix = function (o, b, ...a) { vus.push(b.trous ? `f ${clePoints(b.trous)}` : `g ${formeDe(b.cases)}`); return choix.call(this, o, b, ...a); };
+    for (let n = 1; n <= 15; n++) for (let i = 0; i < 20; i++) { vus.length = 0; await jouerPartie('pliage', n); if (new Set(vus).size !== vus.length || vus.some((v, k) => v[0] !== 'fg'[k % 2]) || vus.length < 3 || vus.length > 5) fautes++; }
+    Partie.prototype.choix = choix; return fautes;
+  });
+  verif(!s && !q.erreurs.length, 'Le pliage : aucune répétition dans une partie, feuille et figure en alternance', `${s} parties fautives ${q.erreurs.slice(0, 2).join(' ; ')}`);
+  const t = await simule(1, 30 / 14), lent = await t.dire(async () => { let m = 0; for (const n of [1, 8, 15]) for (let i = 0; i < 5; i++) m = Math.max(m, (await jouerPartie('pliage', n)).t); return m; });
+  verif(lent <= 150, 'Le pliage : deux minutes et demie au plus, à 30 secondes par manche', `${lent} s`);
+
+  const g = await p.dire(() => {
+    const L = ['suite', 'chances', 'voisins', 'matrice', 'pliage'], der = {}; let pire = 0; const nb = {};
+    for (let i = 0; i < 400; i++) { const c = decale('2027-01-01', i), l = programme(c)[2]; nb[l] = (nb[l] || 0) + 1; if (l in der) pire = Math.max(pire, i - der[l]); der[l] = i; }
+    /* Une séance ouverte avant la mise à jour garde ses jeux. */
+    const c = cleJour(), avant = ['memo', 'sprint', 'matrice']; S.jours[c] = { etape: 0, scores: {}, fini: false, prog: [...avant], atelier: 'histoire' }; const a = String(jourCourant()[1].prog); S.jours[c].etape = 2; S.jours[c].scores = { memo: 80 }; const b = String(jourCourant()[1].prog); delete S.jours[c];
+    return { pire, jeux: L.filter(x => nb[x]).length, garde: a === String(avant) && b === String(avant) };
+  });
+  verif(g.jeux === 5 && g.pire === 5, 'programme : les cinq jeux de logique reviennent tous les cinq jours', `${g.jeux} jeux, au pire ${g.pire} j`); verif(g.garde, 'une séance déjà commencée ne change pas');
+
+  /* Temps écoulé, mouvement réduit et pause : vrais minuteurs, accélérés vingt fois. */
+  await p.cmd('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  const f = await p.dire(async () => {
+    const d = ms => new Promise(r => setTimeout(r, ms)), pret = async g => { for (let i = 0; i < 1500; i++) { const v = g(); if (v) return v; await d(5); } throw new Error('attente trop longue'); }, $ = s => document.querySelector(s), m = Partie.prototype.minuteur, out = [];
+    Partie.prototype.minuteur = function (ms, g) { return m.call(this, ms / 20, g); };
+    S.son = false; S.niveaux.pliage = 15; libre('pliage'); $('.zone > .btn').click();
+    for (let k = 0; k < 2; k++) {
+      await pret(() => $('.choixs.pli')); const attendues = k ? 3 : 4;
+      if ($('.choixs').getBoundingClientRect().bottom > innerHeight) out.push(`manche ${k + 1} : réponses sous l’écran`);
+      await pret(() => /Temps écoulé/.test($('.consigne').textContent) && $('.zone > .btn'));
+      if (partie.zone.querySelector('.choixs') || partie.zone.querySelectorAll('.enonce-pli figure').length !== attendues || document.getAnimations().some(a => a.effect.target.closest?.('.dessin'))) out.push(`manche ${k + 1} : ${partie.zone.querySelectorAll('.enonce-pli figure').length} étapes`);
+      if ($('.zone > .btn').getBoundingClientRect().bottom > innerHeight || document.documentElement.scrollWidth > innerWidth) out.push(`manche ${k + 1} : « Continuer » hors écran`);
+      $('.zone > .btn').click();
+    }
+    await pret(() => $('.choixs.pli')); const avant = partie.pionsEl.querySelectorAll('.non').length; mettreEnPause('x', 'y'); await d(2500); if (!$('.choixs.pli') || partie.pionsEl.querySelectorAll('.non').length !== avant) out.push('le temps court pendant la pause'); fermerPause();
+    partie.tuer(); accueil(); Partie.prototype.minuteur = m; return out;
+  });
+  verif(!f.length, 'Le pliage : temps écoulé, étapes fixes sans mouvement, pause qui arrête le temps', f.join(' ; ')); verif(!p.erreurs.length, 'Le pliage sans erreur', p.erreurs.slice(0, 2).join(' ; '));
+}
 try {
-  const lots = [contenu, logique, finitions, calcul, memoire, souvenirs, () => jeux(1366, 768, 'ordinateur'), () => jeux(375, 667, 'téléphone'), async () => { await usage(); await notes(); }, () => seances(.85, 1, 30), () => seances(.7, 1.3, 30)];
+  const lots = [pliage, contenu, logique, finitions, calcul, memoire, souvenirs, () => jeux(1366, 768, 'ordinateur'), () => jeux(375, 667, 'téléphone'), async () => { await usage(); await notes(); }, () => seances(.85, 1, 30), () => seances(.7, 1.3, 30)];
   /* Trois lots à la fois, dans un seul navigateur, pour ménager la mémoire. */
   await Promise.all([0, 1, 2].map(async () => { while (lots.length) await lots.shift()().catch(e => verif(false, 'test interrompu', e.stack.split('\n').slice(0, 3).join(' '))); }));
 } finally { ws.close(); nav.kill(); serveur.close(); await new Promise(r => nav.exitCode !== null ? r() : nav.once('exit', r)); rmSync(profil, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
