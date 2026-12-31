@@ -38,6 +38,12 @@ window.simuler = (acc, lent) => {
   function agir(p) {
     const z = p.zone, sol = p.solution, cl = e => e && !e.disabled && e.click(), tous = s => [...z.querySelectorAll(s)]; mesurer();
     if (z.querySelector('.explique textarea')) { plus(12); return cl(z.querySelector('.explique .btn')); }
+    /* La règle secrète : quatre essais tapés au clavier, puis les six suites à ranger. */
+    if (sol?.chercher) {
+      for (let k = 0; k < 4 && p.touches; k++) { plus(7); for (const c of [String(k + 1), ' ', String(k * 3 + 2), ' ', String(30 - k), 'Enter']) p.touches({ key: c, preventDefault() {} }); mesurer(); }
+      return cl(tous('.barre .btn').at(-1));
+    }
+    if (sol?.bons) { tous('.ranger li').forEach((li, i) => { plus(4); cl(li.querySelectorAll('.choix')[(ok() ? sol.bons[i] : !sol.bons[i]) ? 0 : 1]); }); mesurer(); return cl(z.querySelector('.barre .btn')); }
     if (z.querySelector('.dalles')) { const c = tous('.dalle'), rate = !ok(); for (const [k, i] of sol.entries()) { plus(.7); if (rate && k === sol.length - 1) return cl(c.find((x, j) => !sol.includes(j))); cl(c[i]); } return; }
     if (z.querySelector('.clavier')) { const l = ok() ? sol.l : [...sol.l].reverse(); for (const x of l) { plus(1); cl(tous('.clavier .tch').find(y => y.textContent === x)); } return cl(tous('.barre .btn').at(-1)); }
     if (z.querySelector('.eclair .deux')) { plus(1); return cl(tous('.deux button')[ok() ? sol.c : 1 - sol.c]); }

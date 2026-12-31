@@ -19,7 +19,7 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 |---|---|
 | `moteur.js` | DOM (`h`, `vider`), hasard, dates, sauvegarde, niveaux (`noter`, `elan`, `rythme`), sons, gommettes, classe `Partie` (dont `inedit`) |
 | `jeux.js` | Réponses écrites (`rappelLibre`, `citer`, `expliquer`), les jeux (sauf l'atelier de mémoire), `JEUX`, `programme()`, études (`REF`, `SCIENCE`), message du jour (`unMessage`) et ses listes, rappels espacés |
-| `techniques.js` | Les 48 techniques (`TECH`, `TECH_JEU`), leur choix, l'ampoule, indices, corrections, page Techniques |
+| `techniques.js` | Les 49 techniques (`TECH`, `TECH_JEU`), leur choix, l'ampoule, indices, corrections, page Techniques |
 | `atelier.js` | L'atelier du jour : `BESOINS`, choix de la technique (`choisirAtelier`), énoncés réels du calcul (`SITUATIONS`, quatre par technique, deux tirés par partie), matière de la mémoire (`FAITS`, `EXPOSES`, `ORDRES`, `MOMENTS`…), atelier de mémoire (`MEMO`, `jeuMemo`) |
 | `progres.js` | Courbes, tableau, export et import |
 | `bilan.js` | Bilan du mois : trois épreuves absentes des jeux, sans correction affichée |
@@ -28,12 +28,12 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 | `tests/` | Tests automatiques et joueur simulé ; jamais chargés par le jeu |
 | `style.css` | Tous les styles ; polices locales `titre.woff2` et `texte.woff2` |
 
-## Les 16 jeux
+## Les 17 jeux
 
 - Mémoire : Le chemin, Aller-retour, Le palais, Les présentations, Déjà vu, Le carnet (mots d'espagnol, `MOTS`), L'atelier de mémoire (`memo`).
 - Vitesse : Coup d'œil.
 - Calcul : Le sprint, Le jongleur, L'atelier de calcul (`atelier`).
-- Logique : Et ensuite ?, La matrice, Les voisins, Les chances (probabilités en nombres de cas), Le pliage (feuille pliée et percée, figure tournée).
+- Logique : Et ensuite ?, La matrice, Les voisins, Les chances (probabilités en nombres de cas), Le pliage (feuille pliée et percée, figure tournée), La règle secrète (trouver la règle qui sépare des suites de trois nombres en « Dax » et « Med »).
 
 ## Règles du jeu
 
@@ -46,7 +46,7 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 ### Séance et message du jour
 
 - Séance : `hier` (message précédent), `ancien` (message gardé, à 7 puis 30 jours), `mots` (quatre mots du Carnet à revoir, deux les jours `ancien`, si Le carnet n'est pas au programme), `message`, l'atelier du jour, deux jeux, `rappel`. Les trois premières étapes n'existent que s'il y a quelque chose à revoir.
-- `programme(date)` : l'atelier du jour en premier, `memo` et `atelier` en alternance ; puis un jeu de l'autre domaine et un de logique. Le choix dépend seulement de la date. Retour au plus tard : logique 5 jours, vitesse et calcul 6, mémoire 12.
+- `programme(date)` : l'atelier du jour en premier, `memo` et `atelier` en alternance ; puis un jeu de l'autre domaine et un de logique. Le choix dépend seulement de la date. Retour au plus tard : logique, vitesse et calcul 6 jours, mémoire 12. Avec six jeux de logique, chaque jeu de vitesse, de calcul ou de mémoire tombe toujours avec le même jeu de logique.
 - Message du jour : sept modèles dans `unMessage`, un type différent chaque jour. Ajouter un modèle : 4 informations au départ, 6 au-dessus du niveau 3, 8 au-dessus du niveau 8, une question `cle` pour ce que `rep` révèle, et changer le modulo (premier avec 4, sinon les messages gardés seraient toujours du même type).
 - Un message est gardé longtemps tous les quatre jours au plus (`aGarder`), puis revu à 7 et 30 jours (`REVOIR`). `rep` sert à le reconnaître : jamais deux fois le même en cours.
 
@@ -60,6 +60,7 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 - Le chemin et Aller-retour : `planChemin` et `planChiffres` donnent les longueurs, toutes différentes d'un niveau à l'autre. `durci` compte 0,6 case ou un demi-chiffre par niveau, et un raté plus long que prévu à ce niveau garde 45 points (`RATE`) : dépasser son niveau ne fait jamais redescendre.
 - Les chances : `PLAN_CHANCES` donne, par niveau, les pourcentages possibles et l'écart minimal entre les réponses. Trois paliers : nombres donnés, à compter (le niveau 7 fait aussi compter l'autre groupe), de tête ; les nombres repartent plus simples à chaque palier. Les points dessinés aident jusqu'au niveau 5, puis viennent après la réponse. Une question ratée deux niveaux au-dessus du joueur garde 30 points.
 - Déjà vu : le fond jaune signale un oubli ; un appui à partir de là ne compte plus, sinon l'attendre donnait 100 points.
+- La règle secrète : `REGLES_SECRETES` va de la plus facile à la plus difficile, `PLAN_REGLE` donne la tranche et les essais. Six suites à ranger, 2 à 4 Dax ; chaque fausse piste courante s’y trompe deux fois, chaque moitié d’une règle double une fois (`suitesSecretes`). Barème `POINTS_REGLE` : au hasard, environ 16 points. Le texte d’une règle doit dire le cas des égaux et du zéro. Délais `TEMPS_CHERCHER`, `TEMPS_CLASSER`, `DEUXIEME_REGLE` : 3 minutes au plus, hors rédaction et corrections.
 - Le pliage : les trous viennent des symétries (`deplier`), jamais écrits à la main. Les quatre feuilles sont la bonne, la bonne avec un trou déplacé, et ces deux-là vues sur un autre axe (`SYMETRIES`) ; les quatre figures croisent deux formes et leur reflet. Ainsi les choix seuls ne disent rien : ne pas revenir à des leurres tous dérivés de la bonne réponse. `PLAN_FEUILLE` et `PLAN_FIGURE` : quinze couples différents. 30 secondes par manche (`TEMPS_PLI`).
 - `BUDGET` limite la durée de Et ensuite ?, de La matrice, des Chances et du Pliage ; Les voisins a sa propre limite de temps. Le temps passé dans `expliquer` ne compte pas (`tempsJoue`) : écrire sa règle ne doit jamais coûter une question.
 - Et ensuite ? : `regles` va de la plus simple à la plus difficile, et chaque niveau y prend une tranche différente. Ajouter une règle à sa place, puis revoir les tranches : deux niveaux de suite ne doivent jamais proposer les mêmes règles.
@@ -124,6 +125,7 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 - La progression des joueurs est réelle : tout changement de format passe par une migration dans `adapter()`, sans perdre `jours` ni `hist`.
 - Les champs ajoutés plus tard (`S.tech`, `S.conseil`) peuvent manquer : toujours prévoir leur absence.
 - `S.archives` (messages gardés), `S.garde` (date du dernier), `S.rates` (calculs ratés), `S.bilans` : absents dans les anciennes sauvegardes.
+- `S.regles` : les douze dernières règles vues dans La règle secrète, absent dans les anciennes sauvegardes.
 - `j` (`S.jours[date]`) : `duree` est la durée réelle de la séance, pauses exclues ; `techVue` peut manquer.
 - `S.ateliers` : `{ technique: { n, s, j } }`, absent dans les anciennes sauvegardes.
 - `S.mots` : le vocabulaire du Carnet, `{ mot: { b: palier, j: date de révision } }`. Absent dans les anciennes sauvegardes.
@@ -146,7 +148,7 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 
 ## Tester
 
-Avant chaque publication : `node tests/tester.mjs` (Node 22 et un navigateur Chromium, rien à installer, moins d’une minute). Il contrôle la syntaxe, les noms globaux en double, `sw.js`, les réponses devinables, les listes de mots, les 16 jeux aux niveaux 1, 8 et 15 sur ordinateur et téléphone (erreurs, débordements, texte caché), des séances entières et leur durée, les onglets, le bouton Retour et la pause. `tests/joueur.js` est le joueur simulé : un jeu qui utilise `p.joueur` directement doit y être ajouté (`agir`).
+Avant chaque publication : `node tests/tester.mjs` (Node 22 et un navigateur Chromium, rien à installer, moins d’une minute). Il contrôle la syntaxe, les noms globaux en double, `sw.js`, les réponses devinables, les listes de mots, les 17 jeux aux niveaux 1, 8 et 15 sur ordinateur et téléphone (erreurs, débordements, texte caché), des séances entières et leur durée, les onglets, le bouton Retour et la pause. `tests/joueur.js` est le joueur simulé : un jeu qui utilise `p.joueur` directement doit y être ajouté (`agir`).
 
 Un seul navigateur à la fois : six lancés ensemble ont saturé la mémoire du PC.
 

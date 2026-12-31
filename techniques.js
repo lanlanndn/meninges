@@ -63,6 +63,7 @@ const TECH = {
   famille: { d: 'logique', nom: 'Reconnaître une famille', geste: 'Compare avec les suites connues : carrés, cubes, ou chaque nombre égal à la somme des précédents.', ex: ['5, 10, 17, 26', 'les carrés, plus 1'], vie: 'chercher si tu as déjà résolu un problème semblable.', ref: 'willis' },
   predire: { d: 'logique', nom: 'Prédire avant de regarder', geste: 'Construis la case manquante dans ta tête. Regarde les réponses seulement après.', ex: ['comparer les 6 réponses', '« deux ronds bleus », puis chercher'], vie: 'te faire ton avis avant de lire celui des autres.', ref: 'wang' },
   eliminer: { d: 'logique', nom: 'Éliminer', geste: 'Dès que tu tiens une règle, barre toutes les réponses qui la cassent. Il en reste peu à comparer.', ex: ['8 réponses', 'forme fixée : plus que 3'], vie: 'choisir un produit : tes critères obligatoires d’abord.', ref: 'wang' },
+  lesdeux: { d: 'logique', nom: 'Chercher aussi les Med', geste: 'Cherche la règle des Med autant que celle des Dax : essaie aussi une suite qui devrait échouer.', ex: ['8, 10, 12 (devrait réussir)', '12, 4, 4 (devrait échouer)'], vie: 'avant de croire une idée, chercher le cas qui la ferait tomber.', ref: 'tweney' },
   ancre: { d: 'logique', nom: 'Le plus contraignant d’abord', geste: 'Commence par l’indice qui laisse le moins de possibilités, puis cherche ceux qui parlent des mêmes habitants.', ex: ['« Paul n’est pas en 2 »', '« Paul est juste à gauche de Maud »'], vie: 'un planning : place d’abord le rendez-vous qui ne peut pas bouger.', ref: 'johnson' },
   cas: { d: 'logique', nom: 'Supposer et contredire', geste: 'Bloqué ? Suppose qu’une case est vraie et déroule. Si un indice casse, l’inverse est prouvé.', ex: ['si Maud est en 1…', 'Paul n’a plus de place : Maud n’est pas en 1'], vie: 'vérifier une idée en cherchant ce qui la rendrait fausse.', ref: 'johnson' },
   compter: { d: 'logique', nom: 'Imaginer cent cas', geste: 'Transforme les pourcentages en nombres : imagine 100 ou 1 000 cas et compte-les, groupe par groupe.', ex: ['2 % de 1 000 mails', '20 mails'], vie: 'comprendre un résultat de test ou un sondage.', ref: 'sedlmeier' },
@@ -78,7 +79,7 @@ const TECH_JEU = {
   memo: [['regrouper', 1], ['histoire', 1], ['detail', 1], ['quand', 1], ['image', 2], ['initiales', 3], ['lieux', 4], ['formes', 5], ['idees', 6], ['crochets', 7], ['pourquoi', 8], ['consonnes', 9]],
   sprint: [['dizaine', 1], ['decaler', 1], ['decouper', 3], ['inverse', 3], ['dix', 6]], jongleur: [['initiales', 1], ['terminaison', 2]],
   suite: [['ecarts', 1], ['rangs', 1], ['une', 1], ['facteur', 2], ['croise', 4], ['famille', 4]],
-  matrice: [['une', 1], ['predire', 2], ['eliminer', 5]], pliage: [['une', 1], ['predire', 2], ['eliminer', 5]], voisins: [['ancre', 1], ['cas', 3]], rappel: [['histoire', 1], ['reciter', 2]],
+  matrice: [['une', 1], ['predire', 2], ['eliminer', 5]], pliage: [['une', 1], ['predire', 2], ['eliminer', 5]], voisins: [['ancre', 1], ['cas', 3]], regle: [['lesdeux', 1]], rappel: [['histoire', 1], ['reciter', 2]],
 };
 const ACQUISE = 3;
 const suivi = t => (S.tech ||= {})[t] ||= { n: 0, ok: 0 };

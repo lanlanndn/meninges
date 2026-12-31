@@ -380,13 +380,13 @@ async function pliage() {
   verif(lent <= 150, 'Le pliage : deux minutes et demie au plus, à 30 secondes par manche', `${lent} s`);
 
   const g = await p.dire(() => {
-    const L = ['suite', 'chances', 'voisins', 'matrice', 'pliage'], der = {}; let pire = 0; const nb = {};
+    const L = ['suite', 'chances', 'voisins', 'matrice', 'pliage', 'regle'], der = {}; let pire = 0; const nb = {};
     for (let i = 0; i < 400; i++) { const c = decale('2027-01-01', i), l = programme(c)[2]; nb[l] = (nb[l] || 0) + 1; if (l in der) pire = Math.max(pire, i - der[l]); der[l] = i; }
     /* Une séance ouverte avant la mise à jour garde ses jeux. */
     const c = cleJour(), avant = ['memo', 'sprint', 'matrice']; S.jours[c] = { etape: 0, scores: {}, fini: false, prog: [...avant], atelier: 'histoire' }; const a = String(jourCourant()[1].prog); S.jours[c].etape = 2; S.jours[c].scores = { memo: 80 }; const b = String(jourCourant()[1].prog); delete S.jours[c];
     return { pire, jeux: L.filter(x => nb[x]).length, garde: a === String(avant) && b === String(avant) };
   });
-  verif(g.jeux === 5 && g.pire === 5, 'programme : les cinq jeux de logique reviennent tous les cinq jours', `${g.jeux} jeux, au pire ${g.pire} j`); verif(g.garde, 'une séance déjà commencée ne change pas');
+  verif(g.jeux === 6 && g.pire === 6, 'programme : les six jeux de logique reviennent tous les six jours', `${g.jeux} jeux, au pire ${g.pire} j`); verif(g.garde, 'une séance déjà commencée ne change pas');
 
   /* Temps écoulé, mouvement réduit et pause : vrais minuteurs, accélérés vingt fois. */
   await p.cmd('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
@@ -407,8 +407,70 @@ async function pliage() {
   });
   verif(!f.length, 'Le pliage : temps écoulé, étapes fixes sans mouvement, pause qui arrête le temps', f.join(' ; ')); verif(!p.erreurs.length, 'Le pliage sans erreur', p.erreurs.slice(0, 2).join(' ; '));
 }
+/* ---------- 11. La règle secrète ---------- */
+async function regleSecrete() {
+  const p = await ouvrir(375, 667), lot = (de, a) => p.dire((de, a) => {
+    const R = REGLES_SECRETES, pool = Array.from({ length: 6000 }, tripletSecret), out = { nb: new Set(R.map(x => x.texte)).size, depart: [], rares: [], fautes: [], plans: new Set(PLAN_REGLE.slice(1).map(String)).size, pire: 0 };
+    R.slice(de, a).forEach((x, j) => {
+      const i = de + j;
+      if (!x.vrai(...x.depart)) out.depart.push(i + 1);
+      const part = pool.filter(t => x.vrai(...t)).length / pool.length; if (part < .04 || part > .96) out.rares.push(`${i + 1} : ${Math.round(part * 100)} % de Dax`);
+      const nbs = new Set(), h = [0, 0, 0];
+      for (let k = 0; k < 300; k++) {
+        const vues = [x.depart, ...Array.from({ length: 10 }, tripletSecret)].map(t => t.join()), s = suitesSecretes(x, vues), bons = s.map(t => x.vrai(...t)), nb = bons.filter(Boolean).length; nbs.add(nb);
+        const faute = s.length !== 6 ? 'pas six suites' : new Set(s.map(String)).size < 6 ? 'suite répétée' : s.some(t => vues.includes(t.join())) ? 'suite déjà proposée' : s.flat().some(v => !(Number.isInteger(v) && v >= 0 && v <= 99)) ? 'nombre hors 0-99' : nb < 2 || nb > 4 ? `${nb} Dax` : x.pistes.some((f, k) => s.filter((t, j) => f(...t) !== bons[j]).length < x.seuils[k]) ? 'fausse piste non séparée' : '';
+        if (faute && !out.fautes.includes(`règle ${i + 1} : ${faute}`)) out.fautes.push(`règle ${i + 1} : ${faute}`);
+        [() => Math.random() < .5, () => true, () => false].forEach((f, j) => { h[j] += POINTS_REGLE[bons.filter(b => b === f()).length]; });
+      }
+      if (nbs.size < 3) out.fautes.push(`règle ${i + 1} : nombre de Dax peu varié`);
+      out.pire = Math.max(out.pire, ...h.map(v => Math.round(v / 300)));
+    });
+    return out;
+  }, de, a);
+  /* Par petits paquets : en une fois, la page resterait muette trop longtemps. */
+  const r = await lot(0, 4);
+  for (let i = 4; i < 37; i += 4) { const x = await lot(i, i + 4); for (const k of ['depart', 'rares', 'fautes']) r[k].push(...x[k]); r.pire = Math.max(r.pire, x.pire); }
+  verif(r.nb >= 30 && r.plans === 15, 'La règle secrète : au moins 30 règles, 15 niveaux différents', `${r.nb} règles, ${r.plans} niveaux`);
+  verif(!r.depart.length, 'La règle secrète : chaque règle accepte sa suite de départ', r.depart.join());
+  verif(!r.rares.length, 'La règle secrète : chaque règle a assez de suites Dax et Med', r.rares.join(' ; '));
+  verif(!r.fautes.length, 'La règle secrète : 2 à 4 Dax, aucune répétition, fausses pistes séparées', r.fautes.slice(0, 6).join(' ; '));
+  verif(r.pire < 30, 'La règle secrète : au hasard ou d’une seule famille, mauvaise note (moins de 30)', `au plus ${r.pire} points en moyenne`);
+
+  /* En jouant : essais épuisés, doublon, deux règles différentes, temps écoulé. Vrais minuteurs, accélérés. */
+  const f = await p.dire(async () => {
+    const d = ms => new Promise(r => setTimeout(r, ms)), pret = async g => { for (let i = 0; i < 1500; i++) { const v = g(); if (v) return v; await d(5); } throw new Error('attente trop longue : ' + g); }, $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)], m = Partie.prototype.minuteur, out = [], vues = [];
+    const touche = k => partie.touches({ key: k, preventDefault() {} }), bouton = t => $$('.zone button').find(b => b.textContent.startsWith(t)), clic = t => { const b = bouton(t); if (!b) throw new Error(`pas de bouton « ${t} » : ${partie.zone.textContent.slice(0, 80)}`); b.click(); };
+    S.son = false; S.niveaux.regle = 15; libre('regle'); $('.zone > .btn').click();
+    await pret(() => $('.saisie-regle')); const essais = partie.solution.essais;
+    for (const t of [['1', '1', '1'], ['1', '1', '1']]) { for (const c of t) { touche(c); touche(' '); } touche('Enter'); }
+    if ($$('.vues li').length !== 2 || !/déjà/.test($('.reste').textContent)) out.push('un doublon coûte un essai');
+    for (let k = 1; k < essais; k++) { for (const c of [String(k), '40', '7'].join(' ')) touche(c); touche('Enter'); }
+    if (!$$('.vues li').some(e => e.textContent.startsWith('1 · 40 · 7'))) out.push('un « suivant » après deux chiffres saute une case');
+    if ($('.saisie-regle') || $$('.vues li').length !== essais + 1 || bouton('Tester') || !bouton('Ranger')) out.push('essais épuisés : la saisie reste');
+    clic('Ranger'); await pret(() => $('.ranger')); if (!bouton('Valider').disabled) out.push('Valider actif sans réponse');
+    for (let i = 0; i < 6; i++) touche('1'); if (bouton('Valider').disabled) out.push('les touches 1 et 2 ne rangent pas'); vues.push(partie.solution.suites);
+    clic('Valider'); await pret(() => $('.explique')); clic('Voir la règle'); (await pret(() => bouton('Continuer'))).click();
+    await pret(() => $('.corrige') && bouton('Continuer')); partie.tuer(); accueil();
+    Partie.prototype.minuteur = function (ms, g) { return m.call(this, ms / 100, g); };
+    S.niveaux.regle = 1; libre('regle'); $('.zone > .btn').click();
+    await pret(() => $('.ranger')); await pret(() => $('.explique')); clic('Voir la règle'); (await pret(() => bouton('Continuer'))).click();
+    await pret(() => $('.corrige')); if ($$('.corrige small').filter(e => e.textContent === 'sans réponse').length !== 6 || !/^0 sur 6/.test($('.consigne').textContent)) out.push('temps écoulé mal compté');
+    partie.tuer(); accueil(); Partie.prototype.minuteur = m; return out;
+  });
+  verif(!f.length, 'La règle secrète : doublon, essais épuisés, clavier et temps écoulé', f.join(' ; '));
+  const q = await simule(1, .6), g = await q.dire(async () => {
+    const f = suitesSecretes; let textes, fautes = 0, deux = 0, notes = [];
+    suitesSecretes = (R, v) => { textes.push(R.texte); return f(R, v); };
+    for (let n = 1; n <= 15; n++) for (let i = 0; i < 6; i++) { textes = []; notes.push((await jouerPartie('regle', n)).s); if (new Set(textes).size !== textes.length) fautes++; if (textes.length === 2) deux++; }
+    suitesSecretes = f; return { fautes, deux, mini: Math.min(...notes) };
+  });
+  verif(!g.fautes && g.deux > 0 && g.mini === 100 && !q.erreurs.length, 'La règle secrète : deux règles différentes, tout juste vaut 100', `${g.fautes} répétitions, ${g.deux} parties à deux règles, note mini ${g.mini} ${q.erreurs.slice(0, 2).join(' ; ')}`);
+  /* Le pire cas chronométré : une première règle tout juste sous le seuil, puis une seconde jusqu'au bout des deux délais. */
+  const pire = await p.dire(() => (DEUXIEME_REGLE + TEMPS_CHERCHER + TEMPS_CLASSER) / 1000);
+  verif(pire <= 180, 'La règle secrète : 3 minutes chronométrées au plus', `${pire} s, sans compter la règle à écrire ni les corrections à lire`);
+}
 try {
-  const lots = [pliage, contenu, logique, finitions, calcul, memoire, souvenirs, () => jeux(1366, 768, 'ordinateur'), () => jeux(375, 667, 'téléphone'), async () => { await usage(); await notes(); }, () => seances(.85, 1, 30), () => seances(.7, 1.3, 30)];
+  const lots = [regleSecrete, pliage, contenu, logique, finitions, calcul, memoire, souvenirs, () => jeux(1366, 768, 'ordinateur'), () => jeux(375, 667, 'téléphone'), async () => { await usage(); await notes(); }, () => seances(.85, 1, 30), () => seances(.7, 1.3, 30)];
   /* Trois lots à la fois, dans un seul navigateur, pour ménager la mémoire. */
   await Promise.all([0, 1, 2].map(async () => { while (lots.length) await lots.shift()().catch(e => verif(false, 'test interrompu', e.stack.split('\n').slice(0, 3).join(' '))); }));
 } finally { ws.close(); nav.kill(); serveur.close(); await new Promise(r => nav.exitCode !== null ? r() : nav.once('exit', r)); rmSync(profil, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }

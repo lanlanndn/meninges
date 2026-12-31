@@ -1096,6 +1096,197 @@ async function jeuPliage(p, n) {
   return { score: moyenne(scores), detail: `${justes} bonne${justes > 1 ? 's' : ''} réponse${justes > 1 ? 's' : ''} ${surTotal(scores, 5)}`, durci: ry.durci() };
 }
 
+/* ---------- La règle secrète ----------
+   Une règle cachée partage les suites de trois nombres en deux familles : Dax, et Med pour tout le reste.
+   Chercher les deux familles aide à trouver la règle (Tweney et al., 1980 ; Gale et Ball, 2006). */
+const pairSecret = x => x % 2 === 0;
+const monte = (a, b, c) => a < b && b < c;
+const differents = (a, b, c) => a !== b && b !== c && a !== c;
+const dernierPlusGrand = (a, b, c) => c > a && c > b;
+const premierPlusPetit = (a, b, c) => a < b && a < c;
+const troisPairs = (...t) => t.every(pairSecret);
+const memeParite = (a, b, c) => a % 2 === b % 2 && b % 2 === c % 2;
+const deuxPairs = (...t) => t.filter(pairSecret).length >= 2;
+const sommePaire = (a, b, c) => (a + b + c) % 2 === 0;
+/* De la plus facile à la plus difficile : [règle, test, suite de départ, fausses pistes propres à la règle]. */
+const REGLES_SECRETES = [
+  ['Le troisième nombre est plus grand que chacun des deux autres (à égalité, c’est Med).', dernierPlusGrand, [2, 4, 6]],
+  ['Le premier nombre est plus petit que chacun des deux autres (à égalité, c’est Med).', premierPlusPetit, [1, 2, 3]],
+  ['Le troisième nombre est plus grand que le premier (à égalité, c’est Med). Celui du milieu ne compte pas.', (a, b, c) => c > a, [3, 6, 9]],
+  ['Les trois nombres sont pairs (0 est pair).', troisPairs, [2, 4, 6]],
+  ['Au moins un des trois nombres est pair (0 est pair).', (...t) => t.some(pairSecret), [2, 4, 6]],
+  ['Les trois nombres sont différents.', differents, [1, 2, 3]],
+  ['Chacun des trois nombres est plus petit que 50 (50 et plus : Med).', (...t) => t.every(x => x < 50), [2, 4, 6]],
+  ['Chaque nombre est plus grand que le précédent (deux égaux : Med).', monte, [2, 4, 6]],
+  ['La suite ne descend jamais : chaque nombre est plus grand que le précédent, ou égal.', (a, b, c) => a <= b && b <= c, [1, 3, 5]],
+  ['Le deuxième nombre est plus grand que le premier (à égalité, c’est Med). Le troisième ne compte pas.', (a, b) => b > a, [5, 10, 15]],
+  ['La somme des trois nombres est paire (0 est pair).', sommePaire, [2, 4, 6]],
+  ['Au moins deux des trois nombres sont pairs (0 est pair).', deuxPairs, [4, 6, 8]],
+  ['La somme des trois nombres vaut 11 ou plus.', (a, b, c) => a + b + c >= 11, [2, 4, 6]],
+  ['Les trois nombres sont tous pairs, ou tous impairs (0 est pair).', memeParite, [2, 4, 6]],
+  ['Le premier et le troisième nombre sont différents.', (a, b, c) => a !== c, [1, 2, 3]],
+  ['Le troisième nombre vaut au moins le double du premier.', (a, b, c) => c >= 2 * a, [2, 4, 6]],
+  ['Le premier plus le deuxième font au moins autant que le troisième.', (a, b, c) => a + b >= c, [2, 4, 6]],
+  ['La somme des trois nombres se divise par 3 (une somme de 0 compte).', (a, b, c) => (a + b + c) % 3 === 0, [2, 4, 6]],
+  ['Entre le plus grand et le plus petit, il y a 10 d’écart au plus.', (...t) => Math.max(...t) - Math.min(...t) <= 10, [2, 4, 6]],
+  ['Le deuxième nombre n’est jamais seul au sommet : au moins un des deux autres l’égale ou le dépasse.', (a, b, c) => !(b > a && b > c), [1, 3, 5]],
+  ['La suite monte tout du long, ou descend tout du long (deux égaux à la suite : Med).', (a, b, c) => monte(a, b, c) || monte(c, b, a), [1, 3, 5]],
+  ['Le second écart est au moins aussi grand que le premier, qu’on monte ou qu’on descende.', (a, b, c) => Math.abs(c - b) >= Math.abs(b - a), [1, 2, 3]],
+  ['L’écart entre le premier et le troisième nombre est pair (0 compte).', (a, b, c) => (c - a) % 2 === 0, [3, 5, 7]],
+  ['Deux conditions : la suite monte (sans égaux), et le premier nombre est pair.', (a, b, c) => monte(a, b, c) && pairSecret(a), [2, 4, 6], [monte, pairSecret]],
+  ['Deux conditions : les trois nombres sont différents, et leur somme est paire.', (a, b, c) => differents(a, b, c) && sommePaire(a, b, c), [2, 4, 6], [differents, sommePaire]],
+  ['Deux conditions : le troisième est plus grand que chacun des deux autres, et le premier vaut moins de 10.', (a, b, c) => dernierPlusGrand(a, b, c) && a < 10, [2, 4, 6], [dernierPlusGrand, a => a < 10]],
+  ['Deux conditions : la suite monte (sans égaux), et chaque saut vaut 5 au plus.', (a, b, c) => monte(a, b, c) && b - a <= 5 && c - b <= 5, [2, 4, 6], [monte, (a, b, c) => Math.abs(b - a) <= 5 && Math.abs(c - b) <= 5]],
+  ['Deux conditions : la suite monte (sans égaux), et le troisième nombre vaut moins de 20.', (a, b, c) => monte(a, b, c) && c < 20, [3, 6, 9], [monte, (a, b, c) => c < 20]],
+  ['Deux conditions : le troisième est plus grand que le premier, et au moins deux nombres sont pairs.', (a, b, c) => c > a && deuxPairs(a, b, c), [2, 4, 6], [(a, b, c) => c > a, deuxPairs]],
+  ['Deux conditions : la somme est paire, et le troisième est plus grand que le premier.', (a, b, c) => sommePaire(a, b, c) && c > a, [6, 8, 10], [sommePaire, (a, b, c) => c > a]],
+  ['Deux conditions : les trois nombres sont différents, et tous pairs ou tous impairs.', (a, b, c) => differents(a, b, c) && memeParite(a, b, c), [1, 3, 5], [differents, memeParite]],
+  ['Deux conditions : le premier est plus petit que chacun des deux autres, et le troisième est pair.', (a, b, c) => premierPlusPetit(a, b, c) && pairSecret(c), [2, 4, 6], [premierPlusPetit, (a, b, c) => pairSecret(c)]],
+  ['Deux conditions : la suite monte (sans égaux), et la somme se divise par 3.', (a, b, c) => monte(a, b, c) && (a + b + c) % 3 === 0, [3, 6, 9], [monte, (a, b, c) => (a + b + c) % 3 === 0]],
+  ['Deux conditions : le troisième vaut au moins le double du premier, et les trois nombres sont différents.', (a, b, c) => c >= 2 * a && differents(a, b, c), [2, 4, 6], [differents, (a, b, c) => c >= 2 * a]],
+  ['Deux conditions : les trois nombres sont différents, et le plus grand n’est pas au milieu.', (a, b, c) => differents(a, b, c) && !(b > a && b > c), [1, 2, 3], [differents, (a, b, c) => !(b > a && b > c)]],
+  ['Pair et impair alternent : le deuxième n’est pas de la même sorte que ses deux voisins (0 est pair).', (a, b, c) => a % 2 !== b % 2 && b % 2 !== c % 2, [1, 2, 3]],
+  ['Le premier plus le troisième font au moins le double du deuxième.', (a, b, c) => a + c >= 2 * b, [2, 4, 6]],
+].map(([texte, vrai, depart, moities = []]) => {
+  /* La piste que souffle le départ : des multiples qui se suivent (2, 4, 6). Puis les idées courantes. */
+  const d = depart[1] - depart[0], etroite = (a, b, c) => a % d === 0 && b - a === d && c - b === d;
+  const courantes = [etroite, monte, troisPairs, (a, b, c) => b - a === c - b].filter(f => f !== vrai && !moities.includes(f));
+  return { texte, vrai, depart, pistes: [...courantes, ...moities], seuils: [...courantes.map(() => 2), ...moities.map(() => 1)] };
+});
+/* [première règle, fin (exclue), essais] : la difficulté monte, les essais baissent. */
+const PLAN_REGLE = [, [0, 4, 10], [0, 6, 10], [3, 9, 10], [5, 11, 9], [7, 14, 9], [9, 16, 8], [12, 19, 8], [15, 22, 8], [18, 25, 7], [21, 28, 7], [23, 30, 7], [25, 32, 6], [27, 34, 6], [29, 37, 5], [30, 37, 4]];
+const TEMPS_CHERCHER = 75000, TEMPS_CLASSER = 45000, DEUXIEME_REGLE = 55000;
+/* Points selon le nombre de suites bien rangées : au hasard, on attend environ 16 points. */
+const POINTS_REGLE = [0, 0, 0, 0, 35, 70, 100];
+const BAREME_REGLE = '6 suites bien rangées : 100 points, 5 : 70, 4 : 35, moins : 0.';
+const ditSuite = t => t.join(' · ');
+/* Une suite quelconque, avec assez de cas particuliers (égaux, zéro, suites qui montent) pour toutes les règles. */
+function tripletSecret() {
+  const de = max => [rnd(0, max), rnd(0, max), rnd(0, max)], croissant = (x, y) => x - y;
+  switch (rnd(0, 7)) {
+    case 0: return de(99);
+    case 1: return de(12);
+    case 2: return de(pioche([12, 30, 99])).sort(croissant);
+    case 3: return de(pioche([12, 30, 99])).sort(croissant).reverse();
+    case 4: { const s = rnd(-10, 10), a = rnd(Math.max(0, -2 * s), 99 - Math.max(0, 2 * s)); return [a, a + s, a + 2 * s]; }
+    case 5: { const x = rnd(0, 20), y = rnd(0, 20); return pioche([[x, x, y], [x, y, x], [y, x, x], [x, x, x]]); }
+    case 6: { const p = rnd(0, 1); return de(15).map(x => 2 * x + p); }
+    default: return melange([0, rnd(0, 12), rnd(0, 12)]);
+  }
+}
+/* Les six suites à ranger : 2 à 4 Dax, jamais une suite déjà vue. Une fausse piste courante s'y trompe au moins deux fois
+   (35 points au plus). Une moitié d'une règle à deux conditions, au moins une fois (70 au plus) : deux fois chacune
+   imposerait toujours 2 Dax, et le nombre se devinerait. */
+function suitesSecretes(R, vues) {
+  const pris = new Set(vues), pool = [];
+  for (let i = 0; i < 900; i++) { const t = tripletSecret(), k = t.join(); if (!pris.has(k)) { pris.add(k); pool.push(t); } }
+  const familles = [pool.filter(t => R.vrai(...t)), pool.filter(t => !R.vrai(...t))];
+  for (let essai = 0; ; essai++) {
+    const nb = rnd(2, 4), ordre = melange([...Array(nb).fill(0), ...Array(6 - nb).fill(1)]), manque = [...R.seuils], choisies = [];
+    const gain = t => R.pistes.reduce((s, f, k) => s + (manque[k] > 0 && f(...t) !== R.vrai(...t) ? 1 : 0), 0);
+    for (const f of ordre) {
+      const x = tirer(familles[f].filter(t => !choisies.includes(t)), 25).sort((a, b) => gain(b) - gain(a))[0];
+      R.pistes.forEach((g, k) => { if (g(...x) !== R.vrai(...x)) manque[k]--; });
+      choisies.push(x);
+    }
+    if (manque.every(m => m <= 0) || essai > 200) return choisies;
+  }
+}
+const puce = (t, dax) => h('li', { class: dax ? 'dax' : 'med' }, h('span', {}, ditSuite(t)), h('b', {}, dax ? 'Dax' : 'Med'));
+const listeSecrete = vues => h('ul', { class: 'vues', 'aria-label': 'Suites déjà classées' }, vues.map(([t, d]) => puce(t, d)));
+/* Les essais. Renvoie les suites vues avec leur famille, la suite de départ en tête. */
+function chercherRegle(p, R, essais) {
+  const vues = [[R.depart, true]];
+  p.consigne('Trouve la règle des Dax'); p.solution = { chercher: R, essais };
+  return p.joueur(ok => {
+    let cases = ['', '', ''], ici = 0, reste = essais, fini = false;
+    const finir = () => { if (fini) return; fini = true; annuler(); p.jaugeEl.className = 'jauge'; ok(vues); };
+    const liste = listeSecrete(vues), mot = h('p', { class: 'info reste', 'aria-live': 'polite' });
+    const champs = ['Premier', 'Deuxième', 'Troisième'].map((nom, i) => h('button', { class: 'case', 'data-nom': nom, onclick: () => { ici = i; maj(); } }));
+    const maj = () => champs.forEach((b, i) => { b.textContent = cases[i] || '?'; b.classList.toggle('ici', i === ici); b.setAttribute('aria-label', `${b.dataset.nom} nombre : ${cases[i] || 'vide'}`); b.setAttribute('aria-pressed', String(i === ici)); });
+    const suivant = () => { ici = (ici + 1) % 3; maj(); };
+    /* Deux chiffres au plus : une case pleine passe à la suivante, et le chiffre d'après la remplace. */
+    let neuf = true, avance = false;
+    const mettre = c => { if (!reste) return; son.clic(); avance = false; cases[ici] = neuf || cases[ici].length > 1 || cases[ici] === '0' ? c : cases[ici] + c; neuf = false; maj(); if (cases[ici].length > 1 && ici < 2) { aller(ici + 1); avance = true; } };
+    const aller = i => { ici = i; neuf = true; avance = false; maj(); };
+    /* Après deux chiffres la case a déjà avancé : un « suivant » tapé par réflexe ne doit pas en sauter une. */
+    const passer = () => { if (avance) avance = false; else aller((ici + 1) % 3); };
+    const oter = () => { if (!cases[ici] && ici) ici--; cases[ici] = cases[ici].slice(0, -1); neuf = avance = false; maj(); };
+    champs.forEach((b, i) => { b.onclick = () => aller(i); });
+    const tester = () => {
+      if (!reste) return;
+      const vide2 = cases.indexOf(''); if (vide2 >= 0) { aller(vide2); mot.textContent = fr('Il manque un nombre.'); return; }
+      const t = cases.map(Number);
+      if (vues.some(([v]) => v.join() === t.join())) { mot.textContent = fr(`${ditSuite(t)} est déjà dans la liste. Il te reste ${reste} essai${reste > 1 ? 's' : ''}.`); return; }
+      const dax = R.vrai(...t); vues.push([t, dax]); liste.append(puce(t, dax)); reste--; annonce(`${ditSuite(t)} : ${dax ? 'Dax' : 'Med'}`); dax ? son.bon() : son.clic();
+      cases = ['', '', '']; aller(0); direReste();
+    };
+    const bTester = h('button', { class: 'btn', onclick: tester }, 'Tester'), bPret = h('button', { class: 'btn doux', onclick: finir }, 'Je suis prêt à ranger');
+    const pave = h('div', { class: 'pave-regle' }, [1, 2, 3, 4, 5].map(n => h('button', { class: 'tch', onclick: () => mettre(String(n)) }, String(n))),
+      h('button', { class: 'tch', onclick: oter, 'aria-label': 'Effacer' }, icone('efface')),
+      [6, 7, 8, 9, 0].map(n => h('button', { class: 'tch', onclick: () => mettre(String(n)) }, String(n))),
+      h('button', { class: 'tch', onclick: passer, 'aria-label': 'Nombre suivant' }, icone('fleche')));
+    const saisie = h('div', { class: 'saisie-regle' }, h('div', { class: 'cases-regle' }, champs), pave);
+    const direReste = () => {
+      mot.textContent = fr(reste ? `Il te reste ${reste} essai${reste > 1 ? 's' : ''}.${reste === essais ? ' La flèche passe au nombre suivant.' : ''}` : 'Plus d’essais. Relis la liste, puis range les 6 suites.');
+      if (!reste) { saisie.remove(); bTester.remove(); bPret.textContent = 'Ranger les 6 suites'; bPret.className = 'btn'; bPret.focus({ preventScroll: true }); }
+    };
+    vider(p.zone, h('div', { class: 'regle-jeu' }, h('p', { class: 'info' }, fr('Ce qui n’est pas Dax est Med. Propose trois nombres de 0 à 99.')), liste, saisie, mot, h('div', { class: 'barre' }, bTester, bPret)));
+    p.touches = e => {
+      const c = chiffre(e), surPave = pave.contains(e.target) || champs.includes(e.target), surBouton = e.target?.closest?.('button') && !surPave;
+      if (c) { e.preventDefault(); mettre(c); }
+      else if (e.key === 'Backspace') { e.preventDefault(); oter(); }
+      else if ([' ', ',', ';', 'ArrowRight'].includes(e.key) && !surBouton) { e.preventDefault(); passer(); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); aller((ici + 2) % 3); }
+      else if (e.key === 'Enter' && !surBouton && reste) { e.preventDefault(); cases[2] || ici === 2 ? tester() : aller(ici + 1); }
+    };
+    maj(); direReste(); p.jauger(TEMPS_CHERCHER);
+    const annuler = p.minuteur(TEMPS_CHERCHER, finir);
+  });
+}
+/* Les six suites à ranger. Renvoie les réponses : true (Dax), false (Med) ou null (sans réponse, au bout du temps). */
+function classerRegle(p, suites, bons, vues) {
+  p.consigne('Dax ou Med ?'); p.solution = { suites, bons };
+  return p.joueur(ok => {
+    const rep = suites.map(() => null); let fini = false;
+    const finir = () => { if (fini) return; fini = true; annuler(); p.jaugeEl.className = 'jauge'; ok(rep); };
+    const bValider = h('button', { class: 'btn', onclick: finir, disabled: true }, 'Valider');
+    const rangees = suites.map((t, i) => {
+      const bs = [true, false].map(d => h('button', { class: 'choix ' + (d ? 'dax' : 'med'), 'aria-pressed': 'false', 'aria-label': `${ditSuite(t)} : ${d ? 'Dax' : 'Med'}`, onclick: () => dire(i, d) }, d ? 'Dax' : 'Med'));
+      return h('li', {}, h('span', {}, ditSuite(t)), bs);
+    });
+    const dire = (i, d) => { rep[i] = d; son.clic(); rangees[i].querySelectorAll('button').forEach((b, k) => b.setAttribute('aria-pressed', String((k === 0) === d))); bValider.disabled = rep.includes(null); };
+    vider(p.zone, h('div', { class: 'regle-jeu' }, listeSecrete(vues), h('ol', { class: 'ranger' }, rangees), h('p', { class: 'info' }, fr(BAREME_REGLE)), h('div', { class: 'barre' }, bValider)));
+    p.touches = e => {
+      const c = chiffre(e), i = rep.indexOf(null);
+      if ((c === '1' || c === '2') && i >= 0) { e.preventDefault(); dire(i, c === '1'); }
+      else if (e.key === 'Enter' && !e.target?.closest?.('button') && !rep.includes(null)) { e.preventDefault(); finir(); }
+    };
+    p.jauger(TEMPS_CLASSER);
+    const annuler = p.minuteur(TEMPS_CLASSER, finir);
+  });
+}
+async function jeuRegle(p, n) {
+  const [de, a, essais] = PLAN_REGLE[n], scores = [], debut = horloge(); let justes = 0; p.manches(2);
+  for (let m = 0; m < 2 && (!m || tempsJoue(p, debut) < DEUXIEME_REGLE); m++) {
+    /* Les règles des dernières parties (S.regles) ne reviennent pas tant qu'il en reste d'autres à ce niveau. */
+    const choix = REGLES_SECRETES.slice(de, a), neuves = choix.filter(r => !S.regles?.includes(r.texte));
+    const R = p.inedit(() => pioche(neuves.length ? neuves : choix), r => ['regle ' + r.texte, 'depart ' + r.depart]);
+    S.regles = [R.texte, ...(S.regles || []).filter(t => t !== R.texte)].slice(0, 12); sauver();
+    const vues = await chercherRegle(p, R, essais), suites = suitesSecretes(R, vues.map(([t]) => t.join())), bons = suites.map(t => R.vrai(...t));
+    const rep = await classerRegle(p, suites, bons, vues), k = rep.filter((r, i) => r === bons[i]).length, sc = POINTS_REGLE[k];
+    scores.push(sc); justes += k; p.manche(sc);
+    p.consigne('Et la règle ?'); vider(p.zone, listeSecrete(vues));
+    await expliquer(p, 'Quelle règle as-tu trouvée ? Dis-la avec tes mots.', R.texte);
+    sc >= 70 ? son.bon() : son.faux(); p.consigne(`${k} sur 6 : ${sc} points`);
+    vider(p.zone, h('div', { class: 'regle-jeu' }, h('p', { class: 'vraie' }, h('b', {}, 'La règle : '), R.texte),
+      h('ol', { class: 'ranger corrige' }, suites.map((t, i) => h('li', { class: rep[i] === bons[i] ? 'juste' : 'faux' }, h('span', {}, ditSuite(t)), h('b', {}, bons[i] ? 'Dax' : 'Med'),
+        h('small', {}, rep[i] === bons[i] ? 'bien rangée' : rep[i] === null ? 'sans réponse' : `tu as dit ${rep[i] ? 'Dax' : 'Med'}`))))));
+    await p.continuer();
+  }
+  return { score: moyenne(scores), detail: `${justes} suites bien rangées sur ${scores.length * 6}`, tech: scores.some(s => s < 95) ? 'lesdeux' : undefined, poids: scores.length < 2 ? .6 : 1 };
+}
+
 /* ================= CATALOGUE ================= */
 const DOMAINES = { memoire: ['Mémoire', C.bleu, 'rond'], vitesse: ['Vitesse', '#7443c9', 'etoile'], calcul: ['Calcul', '#d23a26', 'triangle'], logique: ['Logique', '#0b7f48', 'carre'] };
 /* unite : [ce que mesure la courbe, sens du progrès (1 = plus haut, -1 = plus bas), unité].
@@ -1117,15 +1308,16 @@ const JEUX = {
   pliage: { nom: 'Le pliage', d: 'logique', f: 'triangle', c: C.cyan, regle: 'Une feuille est pliée puis percée, ou une figure est tournée : retrouve le bon résultat parmi quatre. De 3 à 5 manches, selon ton rythme.', points: '30 secondes par manche.', jouer: jeuPliage },
   voisins: { nom: 'Les voisins', d: 'logique', f: 'coeur', c: C.rouge, regle: 'Lis les indices et trouve qui habite dans quelle maison. Touche un indice pour le barrer.', jouer: jeuVoisins },
   chances: { nom: 'Les chances', d: 'logique', f: 'lune', c: C.orange, regle: 'Une alarme sonne : faut-il y croire ? Compte les cas pour trouver la vraie chance. De 2 à 4 situations, selon ton rythme.', points: 'Bonne réponse : 100 points, moins 15 par nombre mal compté. Sinon, 30 au plus.', jouer: jeuChances },
+  regle: { nom: 'La règle secrète', d: 'logique', f: 'fleur', c: C.jaune, regle: 'Une règle cachée range les suites de 3 nombres en Dax ou Med. Teste des suites, puis range-en 6 nouvelles.', points: n => `Par règle : ${PLAN_REGLE[n][2]} essais en ${TEMPS_CHERCHER / 1000} s, puis ${TEMPS_CLASSER / 1000} s pour ranger. ${BAREME_REGLE}`, jouer: jeuRegle },
 };
 const parDomaine = d => Object.keys(JEUX).filter(k => JEUX[k].d === d);
 
 /* Programme du jour, fixe pour une date : l'atelier du jour d'abord, puis deux jeux.
    L'atelier alterne mémoire et calcul ; l'autre domaine fournit alors un jeu, et la logique le dernier.
-   Les jeux de logique reviennent tous les cinq jours, ceux de vitesse et de calcul en six, ceux de mémoire en douze. */
+   Les jeux de logique reviennent tous les six jours, ceux de vitesse et de calcul en six, ceux de mémoire en douze. */
 function programme(cle) {
-  const j = numeroJour(cle), M = ['carnet', 'chemin', 'visages', 'chiffres', 'palais', 'deja'], V = ['coup', 'sprint', 'jongleur'], L = ['suite', 'chances', 'voisins', 'matrice', 'pliage'];
-  const k = Math.floor(j / 2), l = L[(j + 4) % 5];
+  const j = numeroJour(cle), M = ['carnet', 'chemin', 'visages', 'chiffres', 'palais', 'deja'], V = ['coup', 'sprint', 'jongleur'], L = ['suite', 'chances', 'voisins', 'matrice', 'pliage', 'regle'];
+  const k = Math.floor(j / 2), l = L[(j + 4) % 6];
   return j % 2 ? ['atelier', M[k % 6], l] : ['memo', V[k % 3], l];
 }
 
@@ -1141,6 +1333,7 @@ const REF = {
   barbieri: ['Barbieri et al., 2023', '10.1007/s10648-023-09745-1'], caviola: ['Caviola et al., 2016', '10.1016/j.actpsy.2016.10.005'], nemeth: ['Nemeth et al., 2019', '10.3389/fpsyg.2019.00086'],
   sedlmeier: ['Sedlmeier et Gigerenzer, 2001', '10.1037/0096-3445.130.3.380'], mcdowell: ['McDowell et Jacobs, 2017', '10.1037/bul0000126'],
   uttal: ['Uttal et al., 2013', '10.1037/a0028446'], wright: ['Wright et al., 2008', '10.3758/pbr.15.4.763'],
+  gale: ['Gale et Ball, 2006', '10.1080/02724980543000051'], tweney: ['Tweney et al., 1980', '10.1080/00335558008248237'], morewedge: ['Morewedge et al., 2015', '10.1177/2372732215600886'],
   woods: ['Woods et al., 2011', '10.1080/13803395.2010.493149'], wilson: ['Wilson et al., 2019', '10.1038/s41467-019-12552-4'],
 };
 /* nom : la méthode, telle que les chercheurs l'appellent. court : affiché avant de jouer. texte : page Science. */
@@ -1159,6 +1352,7 @@ const SCIENCE = {
   visages: { n: 2, nom: 'Association visage et prénom', court: 'Retrouver un prénom de mémoire, à intervalles espacés, réduit l’oubli.', texte: 'Associer un visage et un prénom sert de test clinique de la mémoire. Espacer les moments où l’on s’oblige à retrouver le prénom réduit l’oubli.', refs: ['maddox'] },
   matrice: { n: 1, nom: 'Raisonnement relationnel', court: 'Ce raisonnement progresse avec l’entraînement, surtout chez les jeunes adultes : étude sur 633 personnes.', texte: 'S’entraîner au raisonnement relationnel fait progresser les adultes sur ce type d’exercice. Une seule étude retenue, sur 633 personnes de 11 à 33 ans.', refs: ['knoll'] },
   voisins: { n: 1, nom: 'Raisonnement déductif', court: 'S’exercer à des problèmes de plus en plus difficiles améliore la déduction : étude sur 301 personnes.', texte: 'Pratiquer des problèmes de déduction de difficulté croissante améliore la déduction. Une seule étude, sur 301 personnes.', refs: ['cortes'] },
+  regle: { n: 1, nom: 'Chercher deux règles à la fois', court: 'Dans une étude, environ 20 % de réussite avec une règle à trouver, plus de 60 % avec deux : Dax et Med.', texte: 'Pour trouver une règle cachée, environ 20 % des personnes réussissaient quand on leur en demandait une, et plus de 60 % quand on leur demandait deux règles complémentaires. Dans une autre étude, inciter seulement à se contredire n’a pas suffi ; chercher deux règles, si. Un autre jeu, avec des corrections, a réduit des biais de jugement pendant au moins deux mois. Limite : les deux premières études testent une consigne, pas un entraînement, et la troisième un jeu différent.', refs: ['gale', 'tweney', 'morewedge'] },
   chemin: { n: 1, nom: 'Blocs de Corsi', court: 'Un test clinique de la mémoire visuelle, transformé en jeu.', texte: 'Reprend un test utilisé en clinique, les blocs de Corsi. Il mesure bien la mémoire visuelle, mais s’y entraîner améliore surtout ce type d’exercice.', refs: ['kessels', 'melby'] },
   chiffres: { n: 1, nom: 'Empan de chiffres', court: 'Un test classique de la mémoire immédiate, avec une longueur qui s’adapte à toi.', texte: 'Reprend l’empan de chiffres, un test classique de mémoire immédiate. S’y entraîner améliore surtout ce type d’exercice.', refs: ['woods', 'melby'] },
   sprint: { n: 1, nom: 'Calcul mental', court: 'Le calcul quotidien faisait partie d’un essai positif mené auprès de 124 personnes de 70 ans et plus.', texte: 'Un essai sur 124 personnes de 70 ans et plus associe chaque jour calcul simple et lecture, avec des effets positifs. On ne peut pas isoler la part du calcul.', refs: ['uchida'] },
