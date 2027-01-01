@@ -42,6 +42,7 @@ Scripts classiques, sans modules : les `const` et fonctions sont globales, l'ord
 ### Pause et navigation
 
 - Quand le jeu passe en arrière-plan pendant une partie, `mettreEnPause` arrête le temps et cache l'écran, pour qu'une pause n'aide pas à mémoriser. Dans Le chemin, Aller-retour et Déjà vu, `p.montrer(ms)` remplace `p.attendre` pour ce qu'il faut retenir : il renvoie vrai si une pause l'a coupé, et le jeu tire alors une autre suite (Déjà vu redonne les premières gommettes et garde le compte).
+- Le bouton pause, à côté de la croix (`pauseVoulue`), fait la même chose à la demande, et marche aussi entre deux jeux (`engagee` faux).
 - La croix et le bouton Retour demandent confirmation si `p.engagee`. Hors partie, Retour ramène à l'accueil.
 - Les mots du bilan (`MOTS_BILAN`) ne servent nulle part ailleurs dans le jeu.
 

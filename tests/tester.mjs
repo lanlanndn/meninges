@@ -329,6 +329,14 @@ async function memoire() {
     const r = await p.dire(async () => { demarrer('deja', 5); await pret(() => document.querySelector('.exemple')); document.querySelector('.zone > .btn').click(); const info = () => document.querySelector('.ecran-deja ~ .info')?.textContent || ''; await pret(() => /^5 sur 20/.test(info())); mettreEnPause('x', 'y'); fermerPause(); await pret(() => /On reprend/.test(info())); await pret(() => /Retiens…/.test(info())); let vus = new Set(); await pret(() => { const m = info().match(/^(\d+) sur 20/); if (m) vus.add(+m[1]); return document.querySelector('.points'); }); return [Math.min(...vus), Math.max(...vus), document.querySelector('.points ~ .info').textContent]; });
     return [r[0] <= 6 && r[1] === 20 && /sur 6,/.test(r[2]), r.join(' ; ')];
   });
+  await essai('Bouton pause : arrête le temps, en partie comme avant le jeu, puis reprend', async () => {
+    const r = await p.dire(async () => {
+      const d = ms => new Promise(r => setTimeout(r, ms)), appui = () => document.querySelector('[aria-label="Mettre en pause"]').click(), out = [];
+      const cycle = async () => { appui(); const p0 = partie, t = horloge(); await d(120); out.push(!!document.querySelector('dialog[open]') && debutPause > 0 && horloge() === t); document.querySelector('dialog .btn').click(); await d(30); out.push(!document.querySelector('dialog') && !debutPause && partie === p0 && p0.vivante && horloge() > t); };
+      partie?.tuer(); accueil(); libre('sprint'); await cycle(); document.querySelector('.zone > .btn').click(); (await pret(() => [...document.querySelectorAll('.zone > .btn')].find(b => /parti/.test(b.textContent)))).click(); await pret(() => document.querySelector('.pave')); await cycle(); return out;
+    });
+    return [r.length === 4 && r.every(Boolean), r.join()];
+  });
   await essai('Le chemin : jouable avec les flèches et Entrée', async () => {
     await p.dire(async () => { demarrer('chemin', 8); await pret(() => document.querySelector('.dalle:not(:disabled)')); }); const t = async (k, vk) => { for (const type of ['keyDown', 'keyUp']) await p.cmd('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: vk, ...(k === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) }); };
     const s = await p.dire(() => partie.solution); let n = 0;

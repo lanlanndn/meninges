@@ -159,6 +159,7 @@ function empreinte(forme, cls = '') {
 }
 const ICONES = {
   fermer: '<path d="M6 6l12 12M18 6L6 18"/>',
+  pause: '<path d="M8.500 5.500v13M15.500 5.500v13"/>',
   son: '<path d="M4 9.500v5h4l5 4v-13l-5 4zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/>',
   muet: '<path d="M4 9.500v5h4l5 4v-13l-5 4zM17 9.500l5 5M22 9.500l-5 5"/>',
   efface: '<path d="M9 5h11v14H9l-6-7zM12 9.500l5 5M17 9.500l-5 5"/>',

@@ -61,14 +61,16 @@ function ecran(cls, ...c) {
 /* ---------- pause, retour et autres onglets ---------- */
 let boitePause = null, autreOnglet = false, repriseProche = false, jourAffiche = '';
 function fermerPause() { if (!boitePause) return; const b = boitePause; boitePause = null; document.body.classList.remove('en-pause'); b.close(); b.remove(); partie?.relancer(); }
-/* Arrête le temps et cache le jeu : pas question de profiter d'une pause pour mémoriser. */
-function mettreEnPause(titre, texte) {
-  const p = partie; if (!p?.engagee || boitePause) return;
+/* Arrête le temps et cache le jeu : pas question de profiter d'une pause pour mémoriser.
+   toujours : pause voulue par le joueur, possible aussi entre deux jeux, quand il n'y a rien à perdre. */
+function mettreEnPause(titre, texte, toujours) {
+  const p = partie; if (!p || !(p.engagee || toujours) || boitePause) return;
   p.pauser(); document.body.classList.add('en-pause');
   boitePause = h('dialog', { class: 'pause', 'aria-labelledby': 'titre-pause', oncancel: e => { e.preventDefault(); fermerPause(); } }, h('h2', { id: 'titre-pause' }, titre), h('p', {}, texte),
-    h('div', { class: 'barre' }, h('button', { class: 'btn', onclick: fermerPause }, 'Continuer la partie'), h('button', { class: 'btn doux', onclick: () => p.quitter() }, 'Quitter')));
+    h('div', { class: 'barre' }, h('button', { class: 'btn', onclick: fermerPause }, p.engagee ? 'Continuer la partie' : 'Continuer'), h('button', { class: 'btn doux', onclick: () => p.quitter() }, 'Quitter')));
   document.body.append(boitePause); boitePause.showModal();
 }
+const pauseVoulue = () => mettreEnPause('En pause', `Le temps est arrêté. Reprends quand tu veux.${partie?.engagee ? ' Si tu quittes, cette partie ne comptera pas.' : ''}`, true);
 const demanderQuitter = () => mettreEnPause('Quitter la partie ?', 'Elle ne comptera pas, et tu pourras la recommencer.');
 /* Un autre onglet a enregistré : on prend sa progression, puis on redessine. */
 function reprendre() {
@@ -128,7 +130,9 @@ function accueil() {
 function plateau(couleur, quitter, etapeTxt) {
   ecran('p-jeu'); document.body.style.setProperty('--fond', couleur);
   const consigne = h('h1', { class: 'consigne' }), pions = h('div', { class: 'pions', 'aria-hidden': 'true' }), jauge = h('div', { class: 'jauge', 'aria-hidden': 'true' }), zone = h('div', { class: 'zone' });
-  vider(app, h('header', { class: 'barre-jeu' }, h('button', { class: 'rond-btn', 'aria-label': 'Quitter', onclick: () => partie.engagee ? demanderQuitter() : quitter() }, icone('fermer')), pions, h('span', { class: 'etape' }, etapeTxt || '')),
+  vider(app, h('header', { class: 'barre-jeu' }, h('div', { class: 'commandes' }, h('button', { class: 'rond-btn', 'aria-label': 'Quitter', onclick: () => partie.engagee ? demanderQuitter() : quitter() }, icone('fermer')),
+    /* mousedown : le champ de réponse garde le curseur, et le retrouve après la pause. */
+    h('button', { class: 'rond-btn', 'aria-label': 'Mettre en pause', title: 'Mettre en pause', onmousedown: e => e.preventDefault(), onclick: pauseVoulue }, icone('pause'))), pions, h('span', { class: 'etape' }, etapeTxt || '')),
     h('main', { class: 'feuille' }, jauge, consigne, zone));
   partie = new Partie(zone, consigne, pions, jauge); partie.quitter = quitter;
   return partie;
